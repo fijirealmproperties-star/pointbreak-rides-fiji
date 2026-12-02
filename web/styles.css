@@ -87,29 +87,6 @@ body {
 .login-card .reg-input { width: 100%; }
 .login-submit { width: 100%; }
 
-.app-theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
-.app-theme-card { min-width: 0; padding: 10px; text-align: left; color: var(--text-primary); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); font: inherit; cursor: pointer; transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease; }
-.app-theme-card:hover { transform: translateY(-2px); border-color: var(--accent); }
-.app-theme-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.app-theme-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
-.app-theme-preview { position: relative; display: block; height: 125px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--theme-text) 15%, transparent); border-radius: var(--radius-md); background: var(--theme-bg); }
-.app-theme-preview-top { position: absolute; top: 0; right: 0; left: 0; height: 23px; background: var(--theme-card); border-bottom: 1px solid color-mix(in srgb, var(--theme-text) 14%, transparent); }
-.app-theme-preview-top::before { position: absolute; top: 9px; left: 10px; width: 28px; height: 5px; border-radius: 99px; background: var(--theme-accent); content: ""; }
-.app-theme-preview-heading { position: absolute; top: 43px; left: 14px; width: 92px; height: 9px; border-radius: 99px; background: var(--theme-text); opacity: .9; }
-.app-theme-preview-line { position: absolute; top: 59px; left: 14px; width: 127px; height: 5px; border-radius: 99px; background: var(--theme-text); opacity: .35; }
-.app-theme-preview-action { position: absolute; right: 14px; bottom: 14px; left: 14px; height: 24px; border-radius: 7px; background: var(--theme-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-highlight) 35%, transparent); }
-.app-theme-preview-decoration { position: absolute; top: 27px; right: 9px; z-index: 2; max-width: 46%; color: var(--theme-text); font-size: 15px; line-height: 1.2; text-align: right; filter: drop-shadow(0 1px 3px rgba(0,0,0,.7)); }
-.app-theme-preview-sticker { position: absolute; top: 25px; right: 1px; z-index: 2; width: 68px; height: 88px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.32)); }
-.app-theme-preview-greeting { position: absolute; bottom: 43px; left: 10px; z-index: 2; max-width: calc(100% - 20px); overflow: hidden; padding: 3px 7px; border: 1px solid var(--theme-highlight); border-radius: 99px; color: var(--theme-bg); background: var(--theme-accent); font-size: 8px; font-weight: 900; letter-spacing: .04em; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.28); }
-.app-theme-card[data-theme-id="christmas"] .app-theme-preview { background-image: radial-gradient(circle, rgba(255,255,255,.82) 1px, transparent 1.7px), radial-gradient(circle, rgba(242,198,91,.9) 1px, transparent 1.8px); background-position: 8px 8px, 26px 19px; background-size: 39px 33px, 47px 41px; }
-.app-theme-card[data-theme-id="christmas"][aria-pressed="true"] { border-color: #F2C65B; box-shadow: 0 0 0 2px rgba(242,198,91,.35), 0 0 18px rgba(67,185,120,.2); }
-.app-theme-name { display: block; margin-top: 9px; font-size: .92rem; }
-.app-theme-description { display: block; min-height: 38px; margin-top: 3px; color: var(--text-secondary); font-size: .78rem; line-height: 1.45; }
-.app-theme-swatches { display: flex; gap: 6px; margin-top: 8px; }
-.app-theme-swatches i { width: 17px; height: 17px; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; }
-.app-theme-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
-.app-theme-actions .reg-btn:disabled { opacity: .5; cursor: not-allowed; }
-
 /* ---- Header ---- */
 
 header {
