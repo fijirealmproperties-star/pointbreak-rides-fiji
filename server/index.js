@@ -12,6 +12,7 @@ const { initSchema } = require('./src/config/schema');
 const { seedData } = require('./src/config/seed');
 const { apiLimiter } = require('./src/middleware/rateLimiter');
 const MatchingEngine = require('./src/rides/matching');
+const { startTripRetentionSweep } = require('./src/rides/retention');
 const { setupSocket } = require('./src/realtime');
 const { usesDemoGeocoder } = require('./src/rides/geocode');
 const { usesDemoRouting } = require('./src/rides/routing');
@@ -20,6 +21,8 @@ const PORT = process.env.PORT || 3003;
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'pointbreak-rides-fiji.db');
 
 const ADMIN_DIR = path.join(__dirname, '..', 'web');
+const SEASONAL_COVER_DIR = path.join(ADMIN_DIR, 'seasonal-covers');
+const THEME_STICKER_DIR = path.join(__dirname, '..', 'mobile', 'assets', 'theme-stickers');
 const MOBILE_WEB_DIR =
   process.env.MOBILE_WEB_DIR || path.join(__dirname, '..', 'mobile', 'dist');
 
@@ -37,6 +40,7 @@ const db = new SQLiteWrapper(DB_PATH);
     console.error('Seed failed:', e.message);
     if (IS_PROD) process.exit(1);
   }
+  startTripRetentionSweep(db);
 
   const app = express();
   // Behind Caddy: needed so rate limiting sees the real client IP.
@@ -50,6 +54,7 @@ const db = new SQLiteWrapper(DB_PATH);
 
   app.use('/api/auth', require('./src/routes/auth')(db));
   app.use('/api/geo', require('./src/routes/geo'));
+  app.use('/api/app-theme', require('./src/routes/app-theme')(db));
 
   app.get('/api/health', (req, res) =>
     res.json({ ok: true, service: 'pointbreak-rides-fiji', time: new Date().toISOString() })
@@ -77,8 +82,11 @@ const db = new SQLiteWrapper(DB_PATH);
   app.use('/api/guest-bookings', require('./src/routes/guest-bookings')(db));
   app.use('/api/website', require('./src/routes/website')(db));
   app.use('/api/website-auth', require('./src/routes/website-auth')(db));
-  app.use('/api/admin/website', require('./src/routes/admin-website')(db));
-  app.use('/api/admin', require('./src/routes/admin')(db, matchingEngine));
+  app.use('/api/admin/website', require('./src/routes/admin-website')(db, io));
+  app.use('/api/admin', require('./src/routes/admin')(db, matchingEngine, io));
+
+  app.use('/theme-stickers', express.static(THEME_STICKER_DIR, { maxAge: '1d' }));
+  app.use('/seasonal-covers', express.static(SEASONAL_COVER_DIR, { maxAge: '1d' }));
 
   // Admin dashboard (static, talks to the API on the same origin).
   app.use('/admin', express.static(ADMIN_DIR));

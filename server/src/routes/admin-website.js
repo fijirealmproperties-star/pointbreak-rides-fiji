@@ -2,6 +2,11 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { requireWebsiteAdmin } = require('../middleware/website-admin-auth');
 const { DEFAULT_WEBSITE_CONTENT, validateWebsiteContent } = require('../website-content');
+const {
+  getWebsiteCoverPreset,
+  getWebsiteCoverPresetsForAdmin,
+  getWebsiteHeroImageUrl,
+} = require('../website-cover-presets');
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -51,17 +56,23 @@ function getPost(db, id) {
   return post ? { ...post, published: !!post.published } : null;
 }
 
-module.exports = (db) => {
+module.exports = (db, io) => {
   const router = express.Router();
   router.use(requireWebsiteAdmin);
 
   router.get('/', (req, res) => {
+    const content = readContent(db);
     const media = db.prepare('SELECT id, name, mime, size, created_at FROM website_media ORDER BY created_at DESC LIMIT 100').all();
     const posts = db.prepare(`
       SELECT id, title, summary, body, image_id, image_alt, published, published_at, created_at, updated_at
       FROM website_posts ORDER BY updated_at DESC LIMIT 100
     `).all().map((post) => ({ ...post, published: !!post.published }));
-    res.json({ content: readContent(db), posts, media });
+    res.json({
+      content: { ...content, heroImageUrl: getWebsiteHeroImageUrl(content) },
+      posts,
+      media,
+      coverPresets: getWebsiteCoverPresetsForAdmin(),
+    });
   });
 
   router.put('/content', (req, res) => {
@@ -72,7 +83,23 @@ module.exports = (db) => {
       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
     `).run(JSON.stringify(result.content));
     if (!saved || saved.changes !== 1) return res.status(500).json({ error: 'Could not save website content' });
-    res.json({ content: result.content });
+    const coverPreset = getWebsiteCoverPreset(result.content.heroImagePreset);
+    let activeAppThemeId = null;
+    if (coverPreset) {
+      const themeSaved = db.prepare(`
+        INSERT INTO app_settings (key, value, updated_at) VALUES ('theme', ?, datetime('now'))
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
+      `).run(coverPreset.appThemeId);
+      if (!themeSaved || themeSaved.changes !== 1) {
+        return res.status(500).json({ error: 'Website cover saved, but its matching app theme could not be applied' });
+      }
+      activeAppThemeId = coverPreset.appThemeId;
+      if (io) io.emit('app-theme-updated', { themeId: activeAppThemeId });
+    }
+    res.json({
+      content: { ...result.content, heroImageUrl: getWebsiteHeroImageUrl(result.content) },
+      ...(activeAppThemeId ? { activeAppThemeId } : {}),
+    });
   });
 
   router.post('/media', (req, res) => {

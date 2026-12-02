@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { api, getApiUrl, Place } from "../api";
 import PlacePicker from "../components/PlacePicker";
+import ThemeStickerStrip from "../components/ThemeStickerStrip";
 import { loadPlaces, PLACES } from "../places";
 
 const HERO_IMAGE = require("../../assets/pointbreak-logo.png");
@@ -122,6 +123,7 @@ const DEFAULT_SITE_CONTENT = {
   contactFormButton: "Open email to send",
   footerTagline: "ISLAND SPIRIT, EVERY MILE.",
   heroImageId: null as string | null,
+  heroImagePreset: null as string | null,
   heroImageUrl: null as string | null,
   theme: {
     backgroundColor: "#0A1628",
@@ -593,6 +595,7 @@ export default function PublicLanding({ onContinue }: { onContinue: () => void }
               </View>
             ))}
           </View>
+          <ThemeStickerStrip compact />
         </View>
       </View>
 
@@ -627,6 +630,7 @@ export default function PublicLanding({ onContinue }: { onContinue: () => void }
               </TouchableOpacity>
             ))}
           </View>
+          <ThemeStickerStrip compact />
           <View style={[styles.driverBanner, surfaceThemeStyle]}>
             <View style={styles.driverBannerCopy}>
               <Text style={styles.driverBannerKicker}>{siteContent.driverKicker}</Text>
@@ -787,6 +791,7 @@ export default function PublicLanding({ onContinue }: { onContinue: () => void }
             <Text style={[styles.aboutBody, { color: theme.textColor }]}>
               {siteContent.aboutSecondBody}
             </Text>
+            <ThemeStickerStrip compact />
             <TouchableOpacity style={styles.textLink} onPress={() => goTo("contact")}>
               <Text style={styles.textLinkText}>{siteContent.aboutLink} <Text>→</Text></Text>
             </TouchableOpacity>
@@ -804,6 +809,7 @@ export default function PublicLanding({ onContinue }: { onContinue: () => void }
             <Text style={[styles.kickerLight, { color: theme.textColor }]}>{siteContent.contactKicker}</Text>
             <Text style={[styles.contactTitle, { color: theme.textColor }]}>{siteContent.contactTitle}</Text>
             <Text style={[styles.contactLead, { color: theme.textColor }]}>{siteContent.contactLead}</Text>
+            <ThemeStickerStrip compact />
             <Text style={styles.contactLabel}>{siteContent.contactEmailLabel}</Text>
             <TouchableOpacity onPress={() => Linking.openURL(`mailto:${siteContent.contactEmail}`)}>
               <Text style={styles.contactEmail}>{siteContent.contactEmail}</Text>

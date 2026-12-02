@@ -9,7 +9,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, typography, fmtFare, fmtDate, fmtTime, statusLabel, statusColor } from "../theme";
-import { api, Ride } from "../api";
+import { api, getToken, Ride } from "../api";
+import { connectSocket, getSocket } from "../socket";
 
 type Stats = {
   total_trips: number;
@@ -64,6 +65,35 @@ export default function DriverTrips() {
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  useEffect(() => {
+    let mounted = true;
+    let socket: ReturnType<typeof connectSocket> | null = null;
+    let onStatus: ((event: any) => void) | null = null;
+
+    (async () => {
+      const token = await getToken();
+      if (!mounted) return;
+      socket = getSocket() || connectSocket(token || "");
+      onStatus = (event: any) => {
+        const ride = event && event.ride as Ride | undefined;
+        if (ride?.status !== "completed" || ride.rating == null) return;
+        setRides((current) => {
+          const exists = current.some((item) => item.id === ride.id);
+          return exists
+            ? current.map((item) => item.id === ride.id ? { ...item, ...ride } : item)
+            : [ride, ...current];
+        });
+        void load(true);
+      };
+      socket.on("ride_status", onStatus);
+    })();
+
+    return () => {
+      mounted = false;
+      if (socket && onStatus) socket.off("ride_status", onStatus);
+    };
   }, [load]);
 
   const completed = rides.filter((r) => r.status === "completed");

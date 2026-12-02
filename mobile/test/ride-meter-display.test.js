@@ -12,7 +12,7 @@ const loaded = new Module(filename, module);
 loaded.filename = filename;
 loaded.paths = module.paths;
 loaded._compile(compiled, filename);
-const { estimateRideMeter } = loaded.exports;
+const { estimateRideMeter, shouldShowSeatbeltNotice } = loaded.exports;
 
 test("estimates waiting time and fare between recent confirmed readings", () => {
   const result = estimateRideMeter(1, 2.18, 0, 1000, 4000);
@@ -26,10 +26,19 @@ test("estimates waiting time and fare between recent confirmed readings", () => 
 test("does not estimate when moving, disconnected, or missing a valid reading", () => {
   const confirmed = { waitMin: 1, fare: 2.18, estimated: false };
   assert.deepEqual(estimateRideMeter(1, 2.18, 10, 1000, 3000), confirmed);
-  assert.deepEqual(estimateRideMeter(1, 2.18, 0, 1000, 6001), confirmed);
+  assert.deepEqual(estimateRideMeter(1, 2.18, 0, 1000, 11001), confirmed);
   assert.deepEqual(estimateRideMeter(1, 2.18, 0, 1000, 999), confirmed);
   assert.deepEqual(estimateRideMeter(1, 2.18, null, 1000, 3000), confirmed);
   assert.deepEqual(estimateRideMeter(1, 2.18, 0, null, 3000), confirmed);
   assert.deepEqual(estimateRideMeter(null, 2.18, 0, 1000, 3000), { waitMin: null, fare: 2.18, estimated: false });
   assert.deepEqual(estimateRideMeter(1, null, 0, 1000, 3000), { waitMin: 1, fare: null, estimated: false });
+});
+
+test("passenger seatbelt notice is shown only during the first ten seconds after PIN start", () => {
+  const startedAt = 1000;
+  assert.equal(shouldShowSeatbeltNotice(startedAt, startedAt), true);
+  assert.equal(shouldShowSeatbeltNotice(startedAt, startedAt + 9999), true);
+  assert.equal(shouldShowSeatbeltNotice(startedAt, startedAt + 10000), false);
+  assert.equal(shouldShowSeatbeltNotice(null, startedAt), false);
+  assert.equal(shouldShowSeatbeltNotice(startedAt, startedAt - 1), false);
 });

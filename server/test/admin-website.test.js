@@ -46,7 +46,10 @@ async function createApp(t, { seedWebsiteAdmin = true } = {}) {
   app.use(express.json({ limit: '10mb' }));
   app.use('/api/website-auth', require('../src/routes/website-auth')(db));
   app.use('/api/website', require('../src/routes/website')(db));
-  app.use('/api/admin/website', require('../src/routes/admin-website')(db));
+  const appThemeUpdates = [];
+  app.use('/api/admin/website', require('../src/routes/admin-website')(db, {
+    emit: (event, payload) => appThemeUpdates.push({ event, payload }),
+  }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
@@ -57,6 +60,7 @@ async function createApp(t, { seedWebsiteAdmin = true } = {}) {
     admin: generateTokens('admin-id', 'admin').accessToken,
     websiteAdmin: seedWebsiteAdmin ? generateWebsiteTokens('website-admin-id').accessToken : null,
     rider: generateTokens('rider-id', 'rider').accessToken,
+    appThemeUpdates,
   };
 }
 
@@ -102,6 +106,54 @@ test('website editor requires separate website admin credentials and validates w
   const publicContent = await request(base, '/website');
   assert.equal(publicContent.status, 200);
   assert.equal(publicContent.body.content.heroTitle, 'Bula, Fiji!');
+});
+
+test('seasonal homepage covers publish matching website and app themes', async (t) => {
+  const { base, websiteAdmin, db, appThemeUpdates } = await createApp(t);
+  const initial = await request(base, '/admin/website', { token: websiteAdmin });
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.coverPresets.length, 11);
+  assert.equal(initial.body.coverPresets.find((cover) => cover.id === 'christmas').websiteThemePreset, 'christmas');
+
+  const saved = await request(base, '/admin/website/content', {
+    method: 'PUT',
+    body: {
+      ...initial.body.content,
+      heroImageId: null,
+      heroImagePreset: 'christmas',
+      theme: { ...initial.body.content.theme, preset: 'christmas' },
+    },
+    token: websiteAdmin,
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.content.heroImageUrl, '/seasonal-covers/christmas.jpg');
+  assert.equal(saved.body.activeAppThemeId, 'christmas');
+  assert.equal(db.prepare("SELECT value FROM app_settings WHERE key='theme'").get().value, 'christmas');
+  assert.deepEqual(appThemeUpdates, [{ event: 'app-theme-updated', payload: { themeId: 'christmas' } }]);
+
+  const publicContent = await request(base, '/website');
+  assert.equal(publicContent.body.content.heroImagePreset, 'christmas');
+  assert.equal(publicContent.body.content.heroImageUrl, '/seasonal-covers/christmas.jpg');
+
+  const restored = await request(base, '/admin/website/content', {
+    method: 'PUT',
+    body: {
+      ...saved.body.content,
+      heroImagePreset: 'classic',
+      theme: { ...saved.body.content.theme, preset: 'custom' },
+    },
+    token: websiteAdmin,
+  });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.content.heroImageUrl, null);
+  assert.equal(restored.body.activeAppThemeId, 'ocean');
+
+  const invalid = await request(base, '/admin/website/content', {
+    method: 'PUT',
+    body: { ...restored.body.content, heroImagePreset: 'not-a-cover' },
+    token: websiteAdmin,
+  });
+  assert.equal(invalid.status, 400);
 });
 
 test('uploaded photos stay private until attached to public content; drafts are not published', async (t) => {

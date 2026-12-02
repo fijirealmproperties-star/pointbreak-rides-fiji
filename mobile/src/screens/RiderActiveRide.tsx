@@ -6,15 +6,19 @@ import {
   StyleSheet,
   ActivityIndicator,
   Animated,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtKm, fmtDuration, statusColor } from "../theme";
+import { colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate, statusColor } from "../theme";
 import { api, getToken, Ride, parsePath } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import MapView, { MapMarker } from "../components/MapView";
 import TaxiMeter from "../components/TaxiMeter";
+import { SEATBELT_NOTICE_MS, shouldShowSeatbeltNotice } from "../rideMeterDisplay";
 import { bearing, haversine } from "../geo";
 import { confirmAsync } from "../confirm";
+
+const USE_NATIVE_ANIMATION_DRIVER = Platform.OS !== "web";
 
 type Props = {
   rideId: string;
@@ -63,6 +67,55 @@ function CodeCard({ code, highlight }: { code: string; highlight?: boolean }) {
   );
 }
 
+function SeatbeltAnimation() {
+  const leftBelt = useRef(new Animated.Value(-34)).current;
+  const rightBelt = useRef(new Animated.Value(34)).current;
+  const buckle = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const join = Animated.parallel([
+      Animated.timing(leftBelt, { toValue: 0, duration: 350, useNativeDriver: USE_NATIVE_ANIMATION_DRIVER }),
+      Animated.timing(rightBelt, { toValue: 0, duration: 350, useNativeDriver: USE_NATIVE_ANIMATION_DRIVER }),
+    ]);
+    const click = Animated.sequence([
+      Animated.timing(buckle, { toValue: 1.18, duration: 110, useNativeDriver: USE_NATIVE_ANIMATION_DRIVER }),
+      Animated.timing(buckle, { toValue: 1, duration: 130, useNativeDriver: USE_NATIVE_ANIMATION_DRIVER }),
+    ]);
+    const reset = Animated.parallel([
+      Animated.timing(leftBelt, { toValue: -34, duration: 180, useNativeDriver: USE_NATIVE_ANIMATION_DRIVER }),
+      Animated.timing(rightBelt, { toValue: 34, duration: 180, useNativeDriver: USE_NATIVE_ANIMATION_DRIVER }),
+    ]);
+    const animation = Animated.loop(
+      Animated.sequence([join, click, Animated.delay(450), reset, Animated.delay(200)])
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [buckle, leftBelt, rightBelt]);
+
+  return (
+    <View style={styles.seatbeltStage} accessibilityLabel="Animated seatbelt fastening">
+      <Animated.View
+        style={[
+          styles.seatbeltStrap,
+          styles.seatbeltLeftStrap,
+          { transform: [{ translateX: leftBelt }] },
+        ]}
+      />
+      <Animated.View
+        style={[
+          styles.seatbeltStrap,
+          styles.seatbeltRightStrap,
+          { transform: [{ translateX: rightBelt }] },
+        ]}
+      />
+      <Animated.View style={[styles.seatbeltBuckle, { transform: [{ scale: buckle }] }]}>
+        <View style={styles.seatbeltBuckleSlot} />
+        <View style={styles.seatbeltBuckleTongue} />
+      </Animated.View>
+    </View>
+  );
+}
+
 export default function RiderActiveRide({ rideId, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const [ride, setRide] = useState<Ride | null>(null);
@@ -72,6 +125,8 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   const [rating, setRating] = useState(0);
   const [rated, setRated] = useState(false);
   const [rateBusy, setRateBusy] = useState(false);
+  const [noticeNow, setNoticeNow] = useState(() => Date.now());
+  const farePulse = useRef(new Animated.Value(0)).current;
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -145,6 +200,45 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   }, [rideId, refresh]);
 
   const status = ride?.status || "requested";
+  const meterStartedAt = parseServerDate(ride?.meter_started_at)?.getTime();
+  useEffect(() => {
+    if (status !== "completed") {
+      farePulse.setValue(0);
+      return;
+    }
+
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(farePulse, {
+          toValue: 0.7,
+          duration: 80,
+          useNativeDriver: USE_NATIVE_ANIMATION_DRIVER,
+        }),
+        Animated.delay(350),
+        Animated.timing(farePulse, {
+          toValue: 0,
+          duration: 80,
+          useNativeDriver: USE_NATIVE_ANIMATION_DRIVER,
+        }),
+        Animated.delay(350),
+      ])
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [farePulse, status]);
+
+  useEffect(() => {
+    if (status !== "in_progress" || meterStartedAt == null) return;
+    setNoticeNow(Date.now());
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNoticeNow(current);
+      if (current >= meterStartedAt + SEATBELT_NOTICE_MS) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [status, meterStartedAt]);
+  const showSeatbeltNotice =
+    status === "in_progress" && shouldShowSeatbeltNotice(meterStartedAt, noticeNow);
   const path = useMemo(() => parsePath(ride?.path_json), [ride?.path_json]);
 
   const route = useMemo(() => {
@@ -262,22 +356,26 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
 
   return (
     <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
-      <MapView
-        style={{ flex: 1 }}
-        center={mapCenter}
-        zoom={0.04}
-        markers={markers}
-        route={route}
-        vehicle={
-          driverLat != null && driverLng != null
-            ? { lat: driverLat, lng: driverLng, angle: vehicleAngle, color: colors.sunset, icon: ride.vehicle_icon || undefined }
-            : undefined
-        }
-      />
-      <View style={styles.mapAttribution}>
-        <Text style={styles.mapAttributionText}>Ride {ride.id.slice(0, 6).toUpperCase()}</Text>
-      </View>
-      <View style={styles.card}>
+      {status === "completed" ? null : (
+        <>
+          <MapView
+            style={{ flex: 1 }}
+            center={mapCenter}
+            zoom={0.04}
+            markers={markers}
+            route={route}
+            vehicle={
+              driverLat != null && driverLng != null
+                ? { lat: driverLat, lng: driverLng, angle: vehicleAngle, color: colors.sunset, icon: ride.vehicle_icon || undefined }
+                : undefined
+            }
+          />
+          <View style={styles.mapAttribution}>
+            <Text style={styles.mapAttributionText}>Ride {ride.id.slice(0, 6).toUpperCase()}</Text>
+          </View>
+        </>
+      )}
+      <View style={[styles.card, status === "completed" && styles.completedCard]}>
         {status === "requested" || status === "searching" ? (
           ride.driver_name ? (
             <View style={styles.statusBlock}>
@@ -344,17 +442,53 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
             <Text style={styles.statusSub}>
               {ride.driver_name || "Your driver"} · {ride.vehicle_model || "—"}
             </Text>
-            <TaxiMeter ride={ride} showWaitingTimer={true} />
+            {showSeatbeltNotice ? (
+              <View style={styles.seatbeltNotice} accessibilityRole="alert">
+                <SeatbeltAnimation />
+                <View style={styles.seatbeltNoticeCopy}>
+                  <Text style={styles.seatbeltNoticeTitle}>BUCKLE UP</Text>
+                  <Text style={styles.seatbeltNoticeText}>Your ride has started. Please buckle up.</Text>
+                </View>
+              </View>
+            ) : (
+              <TaxiMeter ride={ride} showWaitingTimer={true} />
+            )}
           </View>
         ) : status === "completed" ? (
-          <View style={styles.statusBlock}>
-            <Text style={styles.receiptLabel}>Trip fare</Text>
-            <Text style={styles.receiptFare}>
-              {fmtFare(ride.final_fare != null ? ride.final_fare : ride.fare)}
-            </Text>
+          <View style={[styles.statusBlock, styles.completedStatusBlock]}>
+            <Text style={styles.receiptThumbsUp} accessibilityLabel="Thumbs up">👍</Text>
+            <Text style={styles.statusTitle}>Trip complete!</Text>
+            <Text style={styles.statusSub}>Thank you for your business!</Text>
+            <View style={styles.paymentNotice}>
+              <Text style={styles.paymentNoticeText}>Please pay your driver.</Text>
+            </View>
+            <View style={styles.tripSummary}>
+              <View style={styles.fareHighlight}>
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.farePulseOverlay, { opacity: farePulse }]}
+                />
+                <Text style={[styles.tripMetaLabel, styles.fareHighlightLabel]}>Fare</Text>
+                <Text style={styles.fareHighlightValue}>
+                  {fmtFare(ride.final_fare ?? ride.fare)}
+                </Text>
+              </View>
+              <View style={styles.tripDetails}>
+                <View style={styles.receiptMetric}>
+                  <Text style={styles.tripMetaLabel}>Time</Text>
+                  <Text style={styles.tripMetaValue}>
+                    {fmtDuration(ride.final_duration_min ?? ride.duration_min)}
+                  </Text>
+                </View>
+                <View style={styles.receiptMetric}>
+                  <Text style={styles.tripMetaLabel}>Distance</Text>
+                  <Text style={styles.tripMetaValue}>
+                    {fmtKm(ride.final_distance_km ?? ride.distance_km)}
+                  </Text>
+                </View>
+              </View>
+            </View>
             <Text style={styles.receiptDetail}>
-              {fmtKm(ride.final_distance_km != null ? ride.final_distance_km : ride.distance_km)} ·{" "}
-              {fmtDuration(ride.final_duration_min != null ? ride.final_duration_min : ride.duration_min)} ·{" "}
               {ride.pickup_place} → {ride.dropoff_place}
             </Text>
             <Text style={styles.ratingTitle}>
@@ -420,6 +554,61 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   mapAttributionText: { color: colors.textMuted, fontSize: typography.tiny },
+  seatbeltNotice: {
+    alignSelf: "stretch",
+    alignItems: "center",
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: colors.amber,
+    backgroundColor: "rgba(255,170,0,0.12)",
+  },
+  seatbeltStage: {
+    width: 240,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  seatbeltStrap: {
+    position: "absolute",
+    top: 18,
+    width: "50%",
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.amber,
+  },
+  seatbeltLeftStrap: { left: 0 },
+  seatbeltRightStrap: { right: 0 },
+  seatbeltBuckle: {
+    width: 44,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 3,
+    borderColor: colors.sand,
+    backgroundColor: colors.deep,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  seatbeltBuckleSlot: {
+    width: 14,
+    height: 20,
+    borderRadius: 4,
+    backgroundColor: colors.coral,
+  },
+  seatbeltBuckleTongue: {
+    position: "absolute",
+    right: -7,
+    top: 13,
+    width: 11,
+    height: 7,
+    borderRadius: 2,
+    backgroundColor: colors.sand,
+  },
+  seatbeltNoticeCopy: { alignItems: "center", marginTop: 4 },
+  seatbeltNoticeTitle: { color: colors.amber, fontSize: typography.subtitle, fontWeight: "900", letterSpacing: 1 },
+  seatbeltNoticeText: { color: colors.text, fontSize: typography.small, marginTop: 4, textAlign: "center" },
   card: {
     backgroundColor: colors.card,
     borderTopLeftRadius: 24,
@@ -430,7 +619,15 @@ const styles = StyleSheet.create({
     padding: 18,
     paddingBottom: 14,
   },
+  completedCard: {
+    flex: 1,
+    justifyContent: "center",
+    borderWidth: 0,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+  },
   statusBlock: { alignItems: "center", paddingVertical: 4 },
+  completedStatusBlock: { flex: 1, justifyContent: "center", width: "100%" },
   statusTitle: { fontSize: typography.heading, fontWeight: "800", marginTop: 8, textAlign: "center" },
   statusSub: { color: colors.textMuted, fontSize: typography.small, marginTop: 6, textAlign: "center", lineHeight: 18 },
   eta: { color: colors.amber, fontSize: typography.body, fontWeight: "700", marginTop: 8 },
@@ -456,18 +653,62 @@ const styles = StyleSheet.create({
   driverName: { color: colors.text, fontSize: typography.subtitle, fontWeight: "700" },
   driverDetail: { color: colors.textMuted, fontSize: typography.small, marginTop: 2 },
   driverRating: { color: colors.amber, fontSize: typography.subtitle, fontWeight: "800" },
-  tripMeta: {
+  tripSummary: {
+    alignSelf: "stretch",
+    gap: 10,
+    marginTop: 18,
+  },
+  fareHighlight: {
+    alignItems: "center",
+    alignSelf: "stretch",
+    backgroundColor: colors.ocean,
+    borderRadius: 16,
+    overflow: "hidden",
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  farePulseOverlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: colors.deep,
+    borderColor: colors.ocean,
+    borderRadius: 16,
+    borderWidth: 2,
+  },
+  fareHighlightValue: {
+    color: colors.text,
+    fontSize: 32,
+    fontWeight: "900",
+    marginTop: 4,
+    textAlign: "center",
+  },
+  fareHighlightLabel: { color: colors.text },
+  tripDetails: {
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 10,
     alignSelf: "stretch",
-    marginTop: 16,
     backgroundColor: colors.deep,
     borderRadius: 14,
     padding: 14,
   },
-  tripMetaLabel: { color: colors.textMuted, fontSize: typography.tiny, textTransform: "uppercase", letterSpacing: 0.4 },
-  tripMetaValue: { color: colors.text, fontSize: typography.subtitle, fontWeight: "800", marginTop: 4 },
+  tripMetaLabel: {
+    color: colors.textMuted,
+    fontSize: typography.body,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  tripMetaValue: {
+    color: colors.text,
+    fontSize: typography.subtitle,
+    fontWeight: "900",
+    marginTop: 6,
+    textAlign: "center",
+  },
   codeCard: {
     alignSelf: "stretch",
     marginTop: 16,
@@ -482,9 +723,17 @@ const styles = StyleSheet.create({
   codeCardLabel: { color: colors.textMuted, fontSize: typography.small, fontWeight: "700" },
   codeCardValue: { color: colors.text, fontSize: 40, fontWeight: "900", letterSpacing: 10, marginVertical: 4 },
   codeCardHint: { color: colors.textMuted, fontSize: typography.tiny },
-  receiptLabel: { color: colors.textMuted, fontSize: typography.small, textTransform: "uppercase", letterSpacing: 0.6 },
-  receiptFare: { color: colors.ocean, fontSize: 44, fontWeight: "900", marginTop: 2 },
-  receiptDetail: { color: colors.textMuted, fontSize: typography.small, marginTop: 4, marginBottom: 16, textAlign: "center" },
+  receiptThumbsUp: { fontSize: 48, marginBottom: 2 },
+  paymentNotice: {
+    alignSelf: "stretch",
+    marginTop: 12,
+    padding: 16,
+    borderRadius: 14,
+    backgroundColor: "rgba(34,197,94,0.12)",
+  },
+  paymentNoticeText: { color: colors.green, fontSize: typography.heading, fontWeight: "900", textAlign: "center" },
+  receiptMetric: { flex: 1, minWidth: 0, alignItems: "center" },
+  receiptDetail: { color: colors.textMuted, fontSize: typography.small, marginTop: 10, marginBottom: 16, textAlign: "center" },
   ratingTitle: { color: colors.text, fontSize: typography.subtitle, fontWeight: "700", textAlign: "center", marginBottom: 16 },
   primaryBtn: { backgroundColor: colors.ocean, borderRadius: 14, padding: 15, alignItems: "center", alignSelf: "stretch" },
   primaryBtnDisabled: { opacity: 0.5 },

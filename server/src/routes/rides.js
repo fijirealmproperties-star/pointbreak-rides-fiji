@@ -3,7 +3,7 @@ const { v4: uuidv4 } = require('uuid');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { haversine, calculateFare, computeRoutePath } = require('../rides/fare');
 const { getRoadRoute } = require('../rides/routing');
-const { loadRide, rideForDriver } = require('../rides/ride-utils');
+const { loadRide, rideEnvelope, rideForDriver } = require('../rides/ride-utils');
 const { cancellationFee } = require('../rides/matching');
 
 const AVG_SPEED_KMH = 30;
@@ -338,7 +338,15 @@ module.exports = (db, io, matchingEngine) => {
         db.prepare('UPDATE drivers SET rating=? WHERE id=?').run(avg, ride.driver_id);
       }
 
-      res.json(loadRide(db, req.params.id));
+      const updatedRide = loadRide(db, req.params.id);
+      if (ride.driver_id) {
+        matchingEngine._emitToDriver(
+          ride.driver_id,
+          'ride_status',
+          rideEnvelope(rideForDriver(updatedRide))
+        );
+      }
+      res.json(updatedRide);
     } catch (err) {
       res.status(500).json({ error: 'Failed to rate ride' });
     }

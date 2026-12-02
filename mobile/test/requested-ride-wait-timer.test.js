@@ -21,8 +21,18 @@ function load(file, mocks = {}) {
   return loaded.exports;
 }
 
+function loadTheme() {
+  return load("theme.ts", {
+    "@react-native-async-storage/async-storage": {
+      default: { getItem: async () => null, setItem: async () => {} },
+    },
+    "react-native": { Platform: { OS: "web" } },
+    "./config": { API_URL: "http://localhost:3003" },
+  });
+}
+
 test("waiting timer displays recorded minutes and seconds without rounding ahead", () => {
-  const { fmtWaitTimer } = load("theme.ts");
+  const { fmtWaitTimer } = loadTheme();
   assert.equal(fmtWaitTimer(0), "00:00");
   assert.equal(fmtWaitTimer(30 / 60), "00:30");
   assert.equal(fmtWaitTimer(125 / 60), "02:05");
@@ -33,7 +43,7 @@ test("waiting timer displays recorded minutes and seconds without rounding ahead
 });
 
 test("requested ride meter displays its recorded waiting time", () => {
-  const theme = load("theme.ts");
+  const theme = loadTheme();
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
     "../theme": theme,
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
@@ -61,7 +71,7 @@ test("requested ride meter displays its recorded waiting time", () => {
 
 test("requested ride meter labels the estimated timer and fare", () => {
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
-    "../theme": load("theme.ts"),
+    "../theme": loadTheme(),
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
     "react": { ...require("react"), useState: () => [4000, () => {}], useEffect: () => {} },
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
@@ -84,7 +94,7 @@ test("requested ride meter labels the estimated timer and fare", () => {
 
 test("rider meter shows the live waiting timer", () => {
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
-    "../theme": load("theme.ts"),
+    "../theme": loadTheme(),
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
     "react": { ...require("react"), useState: () => [0, () => {}], useEffect: () => {} },
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
@@ -106,7 +116,7 @@ test("rider meter shows the live waiting timer", () => {
 
 test("ride meter displays elapsed trip time alongside the distance-based fare", () => {
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
-    "../theme": load("theme.ts"),
+    "../theme": loadTheme(),
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
     "react": { ...require("react"), useState: () => [0, () => {}], useEffect: () => {} },
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
@@ -126,6 +136,35 @@ test("ride meter displays elapsed trip time alongside the distance-based fare", 
   assert.ok(text.includes("7 min"));
   assert.ok(text.includes("Elapsed"));
   assert.ok(text.includes("Fare uses distance travelled and waiting time: FJ$0.14 / 100 m · FJ$0.18 / min waiting"));
+});
+
+test("elapsed meter time runs from the server timestamp set when the pickup PIN is accepted", () => {
+  const originalNow = Date.now;
+  Date.now = () => Date.UTC(2026, 2, 5, 0, 2, 10);
+  try {
+    const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
+      "../theme": loadTheme(),
+      "../rideMeterDisplay": load("rideMeterDisplay.ts"),
+      "react": { ...require("react"), useState: (initial) => [initial(), () => {}], useEffect: () => {} },
+      "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
+    });
+    const element = TaxiMeter({ ride: {
+      fare: 2, distance_km: 1, duration_min: 4, meter_distance_km: 0,
+      meter_fare: 2, meter_wait_min: 0, meter_duration_min: 0,
+      meter_started_at: "2026-03-05 00:00:00",
+    } });
+    const text = [];
+    function collect(node) {
+      if (typeof node === "string" || typeof node === "number") text.push(String(node));
+      else if (Array.isArray(node)) node.forEach(collect);
+      else if (node && node.props) collect(node.props.children);
+    }
+    collect(element);
+    assert.ok(text.includes("2 min"));
+    assert.ok(text.includes("Elapsed"));
+  } finally {
+    Date.now = originalNow;
+  }
 });
 
 test("stationary GPS fixes reach the ride meter without moving the map position", () => {

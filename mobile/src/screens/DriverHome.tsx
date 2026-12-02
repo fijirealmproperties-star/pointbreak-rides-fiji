@@ -15,6 +15,7 @@ import { api, getToken, Ride } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { haversine, requestCurrentLocation, watchCurrentLocation } from "../geo";
 import MapView from "../components/MapView";
+import ThemeStickerStrip from "../components/ThemeStickerStrip";
 import { enablePush, primeAudio, startRideAlert, stopRideAlert } from "../push";
 
 type Props = {
@@ -44,6 +45,7 @@ export default function DriverHome({ onOpenRide }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState("");
   const [stats, setStats] = useState<DriverStats | null>(null);
+  const [recentRating, setRecentRating] = useState<number | null>(null);
   const [driverPosition, setDriverPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
   const [locationError, setLocationError] = useState("");
   const [locatingLocation, setLocatingLocation] = useState(true);
@@ -92,6 +94,15 @@ export default function DriverHome({ onOpenRide }: Props) {
         setSecondsLeft(30);
       };
       onStatus = (ev: any) => {
+        const ratedRide = ev && ev.ride;
+        if (
+          ratedRide &&
+          ratedRide.status === "completed" &&
+          typeof ratedRide.rating === "number"
+        ) {
+          setRecentRating(ratedRide.rating);
+          return;
+        }
         if (!ev || ev.ride_id !== requestRef.current?.id) return;
         if ((ev.status === "cancelled" || ev.status === "declined" || ev.status === "no_driver")) {
           requestRef.current = null;
@@ -322,6 +333,8 @@ export default function DriverHome({ onOpenRide }: Props) {
     s === "online" ? "Online" : s === "busy" ? "Busy" : "Offline";
 
   const progress = (secondsLeft / 30) * 100;
+  const recentRatingValue =
+    recentRating == null ? 0 : Math.max(1, Math.min(5, Math.round(recentRating)));
 
   return (
     <View style={styles.screen}>
@@ -413,8 +426,27 @@ export default function DriverHome({ onOpenRide }: Props) {
           />
         }
       >
+        <ThemeStickerStrip compact />
         {lastRefresh ? (
           <Text style={styles.refreshStamp}>Updated {lastRefresh}</Text>
+        ) : null}
+        {recentRating != null ? (
+          <View style={styles.ratingBanner}>
+            <View style={styles.ratingBannerContent}>
+              <Text style={styles.ratingBannerStars}>
+                {"★".repeat(recentRatingValue)}{"☆".repeat(5 - recentRatingValue)}
+              </Text>
+              <Text style={styles.ratingBannerText}>
+                Rider gave you {recentRatingValue}/5 stars — great job!
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setRecentRating(null)}
+              accessibilityLabel="Dismiss rider rating"
+            >
+              <Text style={styles.ratingBannerDismiss}>×</Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
         {loading ? (
           <View style={{ alignItems: "center", paddingVertical: 10 }}>
@@ -643,6 +675,21 @@ const styles = StyleSheet.create({
   },
   infoValue: { color: colors.text, fontSize: typography.body, fontWeight: "800" },
   infoLabel: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 3 },
+  ratingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.amber,
+    borderRadius: 14,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  ratingBannerContent: { flex: 1, alignItems: "center" },
+  ratingBannerStars: { color: colors.amber, fontSize: 24, fontWeight: "900", letterSpacing: 3 },
+  ratingBannerText: { color: colors.green, fontSize: typography.small, fontWeight: "800", marginTop: 3, textAlign: "center" },
+  ratingBannerDismiss: { color: colors.textMuted, fontSize: 26, paddingHorizontal: 8 },
   busyCard: { alignItems: "center", padding: 20 },
   busyTitle: { color: colors.text, fontSize: typography.heading, fontWeight: "800" },
   busySub: { color: colors.textMuted, fontSize: typography.small, marginTop: 6 },
