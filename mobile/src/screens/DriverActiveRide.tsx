@@ -145,6 +145,15 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }, [load]);
 
   const status = ride?.status || "accepted";
+
+  useEffect(() => {
+    if (status !== "completed" || ride?.rating != null) return;
+    const timer = setInterval(() => {
+      void load();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [status, ride?.rating, load]);
+
   const path = useMemo(() => parsePath(ride?.path_json), [ride?.path_json]);
   const pLat = ride?.pickup_lat;
   const pLng = ride?.pickup_lng;
@@ -278,8 +287,9 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   async function transition(next: string, opts: { code?: string } = {}): Promise<boolean> {
     setBusy(true);
     setCodeError("");
+    let updatedRide: Ride | null = null;
     try {
-      await api(`/rides/${rideId}/status`, {
+      updatedRide = await api<Ride>(`/rides/${rideId}/status`, {
         method: "POST",
         body: { status: next, code: opts.code },
       });
@@ -296,7 +306,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
       else if (next === "in_progress") socket.emit("driver_start_trip", { ride_id: rideId, code: opts.code });
       else if (next === "completed") socket.emit("driver_complete_trip", { ride_id: rideId });
     }
-    setRide((r) => (r ? { ...r, status: next } : r));
+    setRide((r) => (r ? { ...r, ...(updatedRide || {}), status: next } : r));
     setCode("");
     setBusy(false);
     return true;
@@ -389,6 +399,18 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
                 <Text style={styles.summaryLabel}>Duration</Text>
               </View>
             </View>
+            {ride.rating != null ? (
+              <View style={styles.riderRating}>
+                <Text style={styles.riderRatingStars}>
+                  {"★".repeat(ride.rating)}{"☆".repeat(5 - ride.rating)}
+                </Text>
+                <Text style={styles.riderRatingMessage}>
+                  The rider gave you {ride.rating} {ride.rating === 1 ? "star" : "stars"} — great job!
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.ratingPending}>Rider rating will appear here after they rate.</Text>
+            )}
             <TouchableOpacity style={[styles.primaryBtn, { marginTop: 16 }]} onPress={onDone}>
               <Text style={styles.primaryBtnText}>Done — back to work</Text>
             </TouchableOpacity>
@@ -626,4 +648,15 @@ const styles = StyleSheet.create({
   },
   summaryValue: { color: colors.text, fontSize: typography.subtitle, fontWeight: "800" },
   summaryLabel: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 4, textTransform: "uppercase", letterSpacing: 0.4 },
+  riderRating: {
+    alignSelf: "stretch",
+    alignItems: "center",
+    backgroundColor: colors.deep,
+    borderRadius: 14,
+    marginTop: 14,
+    padding: 12,
+  },
+  riderRatingStars: { color: colors.amber, fontSize: 28, fontWeight: "900", letterSpacing: 3 },
+  riderRatingMessage: { color: colors.green, fontSize: typography.small, fontWeight: "800", marginTop: 4, textAlign: "center" },
+  ratingPending: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 12, textAlign: "center" },
 });

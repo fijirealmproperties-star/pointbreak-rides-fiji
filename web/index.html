@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pointbreak Rides Fiji — Admin</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=website-builder-4">
+  <link rel="stylesheet" href="styles.css?v=app-themes-1">
 </head>
 <body>
   <main id="website-admin-auth-screen" class="login-screen" hidden>
@@ -58,6 +58,7 @@
     <button class="tab-btn" data-go="bookings" onclick="showTab('bookings')">📅 Bookings &amp; Meter</button>
     <button class="tab-btn" data-go="messaging" onclick="showTab('messaging')">💬 Messaging &amp; Notifications</button>
     <button class="tab-btn" data-go="users" onclick="showTab('users')">👥 Users</button>
+    <button class="tab-btn" data-go="theme" onclick="showTab('theme')">🎨 App Theme</button>
     <button class="tab-btn" data-go="ai" onclick="showTab('ai')">🤖 AI Assistant</button>
   </nav>
 
@@ -257,6 +258,20 @@
       <button id="ai-send" class="reg-btn" onclick="aiAsk()">Ask</button>
     </div>
   </section>
+  <section class="register-section" id="app-theme" data-tab="theme">
+    <div class="section-header">
+      <div>
+        <h2>🎨 App themes</h2>
+        <p class="admin-hint">Choose the seasonal colors and festive accents for the rider and driver apps. Open web apps update live; installed mobile apps apply the full palette when reopened.</p>
+      </div>
+      <span class="register-status" id="app-theme-status" role="status" aria-live="polite"></span>
+    </div>
+    <div id="app-theme-cards" class="app-theme-grid" role="group" aria-label="App theme presets"></div>
+    <div class="app-theme-actions">
+      <span class="admin-hint">This does not change the public website’s design.</span>
+      <button id="app-theme-save" class="reg-btn" type="button" onclick="saveAppTheme()" disabled>Save app theme</button>
+    </div>
+  </section>
   <section class="register-section website-editor" id="website-editor" data-tab="website">
     <div id="cms-preview-banner" class="cms-preview-banner" hidden>
       Preview mode: edit text and see it update live. Sign in to save changes, upload photos, or publish stories.
@@ -396,6 +411,8 @@
             <p class="admin-hint" id="cms-hero-name"></p>
           </div>
         </div>
+        <p class="admin-hint cms-cover-help">Choose a seasonal cover to preview matching website colors and apply its app theme. Save website changes to publish both.</p>
+        <div id="cms-cover-presets" class="cms-cover-presets" role="group" aria-label="Homepage cover photos"></div>
         <div class="cms-subheading" id="cms-design-section"><h4>Design and layout</h4><span class="admin-hint">Try a Fiji-inspired preset or customize the colors and shape.</span></div>
         <p class="admin-hint cms-theme-help">Choose a decorated look to preview on the live site. You can still fine-tune its colors below.</p>
         <div id="cms-theme-thumbnails" class="cms-theme-thumbnails" role="group" aria-label="Website theme thumbnails"></div>
@@ -528,6 +545,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-  <script src="app.js?v=website-admin-signup-1"></script>
+  <script src="app.js?v=app-themes-1"></script>
 </body>
 </html>

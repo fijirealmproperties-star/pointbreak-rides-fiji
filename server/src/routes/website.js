@@ -1,5 +1,6 @@
 const express = require('express');
 const { DEFAULT_WEBSITE_CONTENT } = require('../website-content');
+const { getWebsiteHeroImageUrl } = require('../website-cover-presets');
 
 function readContent(db) {
   const row = db.prepare("SELECT value FROM website_settings WHERE key='content'").get();
@@ -28,9 +29,7 @@ module.exports = (db) => {
     res.json({
       content: {
         ...content,
-        heroImageUrl: content.heroImageId
-          ? `/api/website/media/${encodeURIComponent(content.heroImageId)}`
-          : null,
+        heroImageUrl: getWebsiteHeroImageUrl(content),
         aboutImageUrl: content.aboutImageId
           ? `/api/website/media/${encodeURIComponent(content.aboutImageId)}`
           : null,

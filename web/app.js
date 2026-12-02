@@ -7,11 +7,16 @@ let assigningRideId = null;
 let rides = [];
 let drivers = [];
 let liveRiders = [];
+let appThemePresets = [];
+let selectedAppTheme = null;
+let savedAppTheme = null;
 let guestBookings = [];
 let websiteContent = null;
 let websitePosts = [];
 let websiteMedia = [];
+let websiteCoverPresets = [];
 let cmsHeroImageId = null;
+let cmsHeroImagePreset = null;
 let cmsAboutImageId = null;
 let cmsBackgroundImageId = null;
 let cmsPostImageId = null;
@@ -118,7 +123,7 @@ async function init() {
 
 async function startDashboard() {
   if (!socket) connectSocket();
-  await loadInitialData();
+  await Promise.all([loadInitialData(), loadAppThemeSettings()]);
   if (typeof liveMap !== 'undefined' && liveMap) setTimeout(() => liveMap.invalidateSize(), 50);
 }
 
@@ -1542,6 +1547,17 @@ function setCmsImagePreview(elementId, nameId, imageId, media) {
     });
 }
 
+function setWebsiteHeroPresetPreview(url, name) {
+  const image = document.getElementById('cms-hero-preview');
+  const clearButton = document.getElementById('cms-clear-hero');
+  const label = document.getElementById('cms-hero-name');
+  image.hidden = !url;
+  if (url) image.src = new URL(url, API_URL).href;
+  else image.removeAttribute('src');
+  label.textContent = name || '';
+  clearButton.hidden = !url || cmsHeroImagePreset === 'classic';
+}
+
 async function loadWebsiteEditorPreview() {
   const status = document.getElementById('website-content-status');
   websiteAdminPreviewMode = true;
@@ -1645,6 +1661,9 @@ function fillWebsiteContentForm(content) {
     document.getElementById(`cms-ride-body-${index}`).value = ride.body || '';
   });
   cmsHeroImageId = content.heroImageId || null;
+  cmsHeroImagePreset = content.heroImagePreset || null;
+  const selectedCover = websiteCoverPresets.find((cover) => cover.id === cmsHeroImagePreset);
+  cmsHeroPreviewUrl = content.heroImageUrl || (selectedCover && selectedCover.imageUrl) || null;
   cmsAboutImageId = content.aboutImageId || null;
   cmsAboutPreviewUrl = content.aboutImageUrl ||
     (cmsAboutImageId ? `/api/website/media/${encodeURIComponent(cmsAboutImageId)}` : null);
@@ -1684,6 +1703,8 @@ const websiteThemePresets = {
   'festive-season': { label: 'Festive season', decoration: '✨', colors: { backgroundColor: '#102521', surfaceColor: '#1B3831', accentColor: '#E7BD53', textColor: '#FFF8E8', borderColor: '#425C4D' } },
   climate: { label: 'Climate action', decoration: '🌱', colors: { backgroundColor: '#0F2827', surfaceColor: '#1A3A37', accentColor: '#6CCB85', textColor: '#F3FFF5', borderColor: '#3E6056' } },
   cancer: { label: 'Cancer awareness', decoration: '🎗️', colors: { backgroundColor: '#191C2A', surfaceColor: '#282D40', accentColor: '#F28DB2', textColor: '#FFF8FC', borderColor: '#494A63' } },
+  'new-year': { label: 'New Year', decoration: '🎆', colors: { backgroundColor: '#17162F', surfaceColor: '#272647', accentColor: '#FFD166', textColor: '#F9F7FF', borderColor: '#4C4A75' } },
+  valentines: { label: "Valentine's Day", decoration: '💗', colors: { backgroundColor: '#251629', surfaceColor: '#39223D', accentColor: '#F06A9B', textColor: '#FFF5FA', borderColor: '#644057' } },
 };
 
 function websiteThemeColorsFromForm() {
@@ -1741,6 +1762,51 @@ function renderWebsiteThemeThumbnails() {
     container.append(card);
   });
   syncWebsiteThemePreset(document.getElementById('cms-theme-preset').value);
+}
+
+function renderWebsiteCoverPresets() {
+  const container = document.getElementById('cms-cover-presets');
+  if (!container) return;
+  container.replaceChildren();
+  websiteCoverPresets.forEach((cover) => {
+    if (!cover || typeof cover.id !== 'string' || typeof cover.imageUrl !== 'string') return;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'cms-cover-card';
+    card.setAttribute('aria-pressed', String(cover.id === cmsHeroImagePreset));
+    card.setAttribute('aria-label', `${cover.name}; use matching ${cover.websiteThemeLabel} theme`);
+    card.addEventListener('click', () => selectWebsiteCoverPreset(cover.id));
+
+    const image = document.createElement('img');
+    image.src = new URL(cover.imageUrl, API_URL).href;
+    image.alt = '';
+    image.loading = 'lazy';
+    const name = document.createElement('span');
+    name.className = 'cms-cover-name';
+    name.textContent = cover.name;
+    const theme = document.createElement('span');
+    theme.className = 'cms-cover-theme';
+    theme.textContent = `Matches ${cover.websiteThemeLabel} theme`;
+    card.append(image, name, theme);
+    container.appendChild(card);
+  });
+}
+
+function selectWebsiteCoverPreset(presetId) {
+  const cover = websiteCoverPresets.find((item) => item.id === presetId);
+  if (!cover) return;
+  cmsHeroImageId = null;
+  cmsHeroImagePreset = cover.id;
+  cmsHeroPreviewUrl = cover.imageUrl;
+  setWebsiteHeroPresetPreview(cmsHeroPreviewUrl, cover.name);
+  applyWebsiteThemePreset(cover.websiteThemePreset);
+  renderWebsiteCoverPresets();
+  const status = document.getElementById('website-content-status');
+  if (status) {
+    status.textContent = `${cover.name} cover and matching colors selected. Save website changes to publish the cover and app theme.`;
+    status.className = 'register-status';
+  }
+  queueWebsitePreviewUpdate();
 }
 
 function syncWebsiteThemePreset(preferredPreset) {
@@ -1866,11 +1932,18 @@ async function loadWebsiteEditor() {
     websiteContent = data.content;
     websitePosts = data.posts || [];
     websiteMedia = data.media || [];
+    websiteCoverPresets = data.coverPresets || [];
     fillWebsiteContentForm(websiteContent);
+    const selectedCover = websiteCoverPresets.find((cover) => cover.id === cmsHeroImagePreset);
     cmsHeroPreviewUrl = cmsHeroImageId
       ? `/api/website/media/${encodeURIComponent(cmsHeroImageId)}`
-      : null;
-    setCmsImagePreview('cms-hero-preview', 'cms-hero-name', cmsHeroImageId, websiteMedia);
+      : selectedCover && selectedCover.imageUrl;
+    if (cmsHeroImagePreset) {
+      setWebsiteHeroPresetPreview(cmsHeroPreviewUrl, selectedCover ? selectedCover.name : 'Selected seasonal cover');
+    } else {
+      setCmsImagePreview('cms-hero-preview', 'cms-hero-name', cmsHeroImageId, websiteMedia);
+    }
+    renderWebsiteCoverPresets();
     renderWebsitePosts();
     renderWebsiteMedia();
     status.textContent = 'Website content loaded.';
@@ -1945,6 +2018,7 @@ function websiteContentFromForm() {
     contactFormButton: cmsFieldValue('cms-contact-form-button'),
     footerTagline: cmsFieldValue('cms-footer-tagline'),
     heroImageId: cmsHeroImageId,
+    heroImagePreset: cmsHeroImagePreset,
     aboutImageId: cmsAboutImageId,
     theme: {
       backgroundColor: cmsFieldValue('cms-theme-background'),
@@ -1981,10 +2055,15 @@ async function saveWebsiteContent(event) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not save website content');
     websiteContent = data.content;
-    status.textContent = 'Website changes saved and live.';
+    const selectedCover = websiteCoverPresets.find((cover) => cover.id === data.content.heroImagePreset);
+    status.textContent = selectedCover
+      ? `${selectedCover.name} cover and matching app theme saved and live.`
+      : 'Website changes saved and live.';
     status.className = 'register-status ok';
     await loadWebsiteEditor();
-    status.textContent = 'Website changes saved and live.';
+    status.textContent = selectedCover
+      ? `${selectedCover.name} cover and matching app theme saved and live.`
+      : 'Website changes saved and live.';
     status.className = 'register-status ok';
   } catch (error) {
     status.textContent = error.message || 'Could not save website content';
@@ -2038,6 +2117,7 @@ async function uploadWebsitePhoto(event, target) {
     websiteMedia.unshift(result.media);
     if (target === 'hero') {
       cmsHeroImageId = result.media.id;
+      cmsHeroImagePreset = null;
       cmsHeroPreviewUrl = previewUrl;
       setCmsImagePreview('cms-hero-preview', 'cms-hero-name', cmsHeroImageId, websiteMedia);
     } else if (target === 'about') {
@@ -2054,6 +2134,7 @@ async function uploadWebsitePhoto(event, target) {
       setCmsImagePreview('cms-post-preview', 'cms-post-photo-name', cmsPostImageId, websiteMedia);
     }
     renderWebsiteMedia();
+    renderWebsiteCoverPresets();
     status.textContent = 'Photo uploaded. Save the website changes or story to publish it.';
     status.className = 'register-status ok';
     queueWebsitePreviewUpdate();
@@ -2064,10 +2145,7 @@ async function uploadWebsitePhoto(event, target) {
 }
 
 function clearWebsiteHero() {
-  cmsHeroImageId = null;
-  cmsHeroPreviewUrl = null;
-  setCmsImagePreview('cms-hero-preview', 'cms-hero-name', null, websiteMedia);
-  queueWebsitePreviewUpdate();
+  selectWebsiteCoverPreset('classic');
 }
 
 function clearWebsiteAboutPhoto() {
@@ -2309,7 +2387,7 @@ async function deleteWebsiteMedia(id) {
 function showTab(name) {
   const allowedTabs = websiteAdminMode
     ? ['website']
-    : ['live', 'bookings', 'messaging', 'users', 'ai'];
+    : ['live', 'bookings', 'messaging', 'users', 'theme', 'ai'];
   if (!allowedTabs.includes(name)) name = websiteAdminMode ? 'website' : 'live';
   document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('tab-hidden', el.dataset.tab !== name));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.go === name));
@@ -2318,6 +2396,124 @@ function showTab(name) {
 }
 showTab(websiteAdminMode ? 'website' : (location.hash || '').slice(1) || (function () { try { return localStorage.getItem('pb-admin-tab'); } catch (e) { return null; } })() || 'live');
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h) showTab(h); });
+
+async function loadAppThemeSettings() {
+  const status = document.getElementById('app-theme-status');
+  try {
+    const response = await fetch(`${API_URL}/api/admin/app-theme`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Could not load app themes (${response.status})`);
+    appThemePresets = Array.isArray(data.themes) ? data.themes : [];
+    savedAppTheme = data.activeTheme;
+    selectedAppTheme = data.activeTheme;
+    renderAppThemeCards();
+    status.textContent = `Current app theme: ${appThemePresets.find((theme) => theme.id === savedAppTheme)?.name || savedAppTheme}`;
+    status.className = 'register-status ok';
+  } catch (error) {
+    status.textContent = error.message || 'Could not load app themes';
+    status.className = 'register-status error';
+  }
+}
+
+function renderAppThemeCards() {
+  const container = document.getElementById('app-theme-cards');
+  const saveButton = document.getElementById('app-theme-save');
+  if (!container || !saveButton) return;
+  container.replaceChildren();
+
+  appThemePresets.forEach((theme) => {
+    if (!theme || typeof theme.id !== 'string' || !theme.colors) return;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'app-theme-card';
+    card.dataset.themeId = theme.id;
+    card.setAttribute('aria-pressed', String(theme.id === selectedAppTheme));
+    card.addEventListener('click', () => {
+      selectedAppTheme = theme.id;
+      renderAppThemeCards();
+    });
+
+    const preview = document.createElement('span');
+    preview.className = 'app-theme-preview';
+    preview.style.setProperty('--theme-bg', theme.colors.deep);
+    preview.style.setProperty('--theme-card', theme.colors.card);
+    preview.style.setProperty('--theme-accent', theme.colors.ocean);
+    preview.style.setProperty('--theme-highlight', theme.colors.sky);
+    preview.style.setProperty('--theme-text', theme.colors.text);
+    const top = document.createElement('span');
+    top.className = 'app-theme-preview-top';
+    const heading = document.createElement('span');
+    heading.className = 'app-theme-preview-heading';
+    const line = document.createElement('span');
+    line.className = 'app-theme-preview-line';
+    const action = document.createElement('span');
+    action.className = 'app-theme-preview-action';
+    const decoration = document.createElement('span');
+    decoration.className = 'app-theme-preview-decoration';
+    decoration.textContent = theme.decoration || '';
+    preview.append(top, heading, line, action, decoration);
+    if (typeof theme.stickerId === 'string' && /^[A-Za-z0-9_-]+$/.test(theme.stickerId)) {
+      const sticker = document.createElement('img');
+      sticker.className = 'app-theme-preview-sticker';
+      sticker.src = `/theme-stickers/${theme.stickerId}.png`;
+      sticker.alt = theme.greeting || `${theme.name || theme.id} mascot`;
+      sticker.loading = 'lazy';
+      preview.appendChild(sticker);
+    }
+    if (theme.greeting) {
+      const greeting = document.createElement('span');
+      greeting.className = 'app-theme-preview-greeting';
+      greeting.textContent = theme.greeting;
+      preview.appendChild(greeting);
+    }
+
+    const name = document.createElement('strong');
+    name.className = 'app-theme-name';
+    name.textContent = theme.name || theme.id;
+    const description = document.createElement('span');
+    description.className = 'app-theme-description';
+    description.textContent = theme.description || '';
+    const swatches = document.createElement('span');
+    swatches.className = 'app-theme-swatches';
+    [theme.colors.ocean, theme.colors.sky, theme.colors.deep, theme.colors.card].forEach((color) => {
+      const swatch = document.createElement('i');
+      swatch.style.backgroundColor = color;
+      swatches.appendChild(swatch);
+    });
+    card.append(preview, name, description, swatches);
+    container.appendChild(card);
+  });
+
+  saveButton.disabled = !selectedAppTheme || selectedAppTheme === savedAppTheme;
+}
+
+async function saveAppTheme() {
+  const status = document.getElementById('app-theme-status');
+  const button = document.getElementById('app-theme-save');
+  if (!selectedAppTheme || !button || button.disabled) return;
+  button.disabled = true;
+  status.textContent = 'Saving app theme…';
+  status.className = 'register-status';
+  try {
+    const response = await fetch(`${API_URL}/api/admin/app-theme`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themeId: selectedAppTheme }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Could not save app theme (${response.status})`);
+    savedAppTheme = data.activeTheme;
+    selectedAppTheme = data.activeTheme;
+    renderAppThemeCards();
+    const active = appThemePresets.find((theme) => theme.id === savedAppTheme);
+    status.textContent = `${active ? active.name : savedAppTheme} saved. Open web apps update live; installed mobile apps apply the full palette when reopened.`;
+    status.className = 'register-status ok';
+  } catch (error) {
+    status.textContent = error.message || 'Could not save app theme';
+    status.className = 'register-status error';
+    renderAppThemeCards();
+  }
+}
 
 // ---- AI assistant ----
 const aiHistory = [];

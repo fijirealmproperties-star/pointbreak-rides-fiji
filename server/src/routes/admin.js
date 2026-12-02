@@ -5,13 +5,37 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { onlineRiders } = require('../presence');
 const { sendPush } = require('../push');
 const { normEmail, validEmail, mailConfigured } = require('../verify');
+const { APP_THEMES, getActiveAppThemeId } = require('../app-themes');
 
 const VEHICLE_ICONS = ['🚗', '🚕', '🚙', '🛻', '🚐', '🚌', '🚘'];
 
-module.exports = (db, matchingEngine) => {
+module.exports = (db, matchingEngine, io) => {
   const router = express.Router();
 
   router.use(requireAuth, requireRole('admin'));
+
+  router.get('/app-theme', (req, res) => {
+    res.json({
+      activeTheme: getActiveAppThemeId(db),
+      themes: Object.values(APP_THEMES),
+    });
+  });
+
+  router.put('/app-theme', (req, res) => {
+    const themeId = req.body && req.body.themeId;
+    if (typeof themeId !== 'string' || !Object.prototype.hasOwnProperty.call(APP_THEMES, themeId)) {
+      return res.status(400).json({ error: 'Choose a valid app theme' });
+    }
+
+    db.prepare(`
+      INSERT INTO app_settings (key, value, updated_at)
+      VALUES ('theme', ?, datetime('now'))
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')
+    `).run(themeId);
+
+    if (io) io.emit('app-theme-updated', { themeId });
+    res.json({ activeTheme: themeId });
+  });
 
   // Read-only AI assistant: answers admin questions from a live data snapshot.
   router.post('/ai', async (req, res) => {

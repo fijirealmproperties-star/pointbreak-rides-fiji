@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { colors, typography, fmtFare, fmtKm, fmtDuration, fmtWaitTimer } from "../theme";
+import { colors, typography, fmtFare, fmtKm, fmtDuration, fmtWaitTimer, parseServerDate } from "../theme";
 import { Ride } from "../api";
 import { estimateRideMeter, MAX_ESTIMATE_MS } from "../rideMeterDisplay";
 
@@ -8,19 +8,28 @@ export default function TaxiMeter({ ride, showWaitingTimer = true }: { ride: Rid
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
-    if (ride.stopped_recv_at == null || ride.speed_kmh == null || ride.speed_kmh >= 10) return;
+    if (
+      ride.meter_started_at == null &&
+      (ride.stopped_recv_at == null || ride.speed_kmh == null || ride.speed_kmh >= 10)
+    ) return;
     const timer = setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-      if (current - (ride.stopped_recv_at ?? current) > MAX_ESTIMATE_MS) clearInterval(timer);
+      setNow(Date.now());
+      if (
+        ride.meter_started_at == null &&
+        Date.now() - (ride.stopped_recv_at ?? Date.now()) > MAX_ESTIMATE_MS
+      ) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
-  }, [ride.stopped_recv_at, ride.speed_kmh]);
+  }, [ride.meter_started_at, ride.stopped_recv_at, ride.speed_kmh]);
   const metered = typeof ride.meter_distance_km === "number";
   const distanceKm = metered ? (ride.meter_distance_km as number) : ride.distance_km;
   const display = estimateRideMeter(ride.meter_wait_min, ride.meter_fare, ride.speed_kmh, ride.stopped_recv_at, now);
   const fare = typeof display.fare === "number" ? display.fare : ride.fare;
   const stale = ride.stopped_recv_at != null && now - ride.stopped_recv_at > MAX_ESTIMATE_MS;
+  const meterStartedAt = parseServerDate(ride.meter_started_at);
+  const elapsedMin = meterStartedAt
+    ? Math.max(0, (now - meterStartedAt.getTime()) / 60000)
+    : ride.meter_duration_min ?? ride.duration_min;
   return (
     <View style={styles.meter}>
       <Text style={styles.meterLabel}>● TAXI METER · LIVE</Text>
@@ -36,10 +45,10 @@ export default function TaxiMeter({ ride, showWaitingTimer = true }: { ride: Rid
         </View>
         <View style={styles.meterCell}>
           <Text style={styles.meterCellValue}>
-            {fmtDuration(ride.meter_duration_min ?? ride.duration_min)}
+            {fmtDuration(elapsedMin)}
           </Text>
           <Text style={styles.meterCellLabel}>
-            {typeof ride.meter_duration_min === "number" ? "Elapsed" : "Trip est."}
+            {meterStartedAt || typeof ride.meter_duration_min === "number" ? "Elapsed" : "Trip est."}
           </Text>
         </View>
       </View>

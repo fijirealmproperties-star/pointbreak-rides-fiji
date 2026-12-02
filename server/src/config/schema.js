@@ -107,6 +107,12 @@ CREATE TABLE IF NOT EXISTS website_settings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS website_admins (
   id TEXT PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,

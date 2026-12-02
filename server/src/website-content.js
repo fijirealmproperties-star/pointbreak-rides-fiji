@@ -61,6 +61,7 @@ const DEFAULT_WEBSITE_CONTENT = {
   contactFormButton: 'Open email to send',
   footerTagline: 'ISLAND SPIRIT, EVERY MILE.',
   heroImageId: null,
+  heroImagePreset: null,
   theme: {
     backgroundColor: '#0A1628',
     surfaceColor: '#1A2B3D',
@@ -80,7 +81,9 @@ const THEME_COLORS = ['backgroundColor', 'surfaceColor', 'accentColor', 'textCol
 const THEME_PRESETS = [
   'custom', 'lagoon', 'coral', 'earth', 'fiji-day', 'halloween', 'christmas',
   'easter', 'eid', 'diwali', 'black-friday', 'sale', 'festive-season', 'climate', 'cancer',
+  'new-year', 'valentines',
 ];
+const { getWebsiteCoverPreset } = require('./website-cover-presets');
 
 function cleanText(value, maxLength) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
@@ -155,13 +158,16 @@ function validateWebsiteContent(input, db) {
     contactFormButton: cleanText(input.contactFormButton, 40),
     footerTagline: cleanText(input.footerTagline, 100),
     heroImageId: input.heroImageId == null || input.heroImageId === '' ? null : cleanText(input.heroImageId, 80),
+    heroImagePreset: input.heroImagePreset == null || input.heroImagePreset === ''
+      ? null
+      : cleanText(input.heroImagePreset, 80),
     theme: {},
     sectionOrder: [],
     aboutImageId: input.aboutImageId == null || input.aboutImageId === '' ? null : cleanText(input.aboutImageId, 80),
     aboutImageAlt: cleanText(input.aboutImageAlt, 200),
     links: [],
   };
-  for (const key of Object.keys(content).filter((key) => !['heroImageId', 'aboutImageId', 'aboutImageAlt', 'contactPhone', 'theme', 'sectionOrder', 'links'].includes(key))) {
+  for (const key of Object.keys(content).filter((key) => !['heroImageId', 'heroImagePreset', 'aboutImageId', 'aboutImageAlt', 'contactPhone', 'theme', 'sectionOrder', 'links'].includes(key))) {
     if (!content[key]) return { error: `${key} is required` };
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(content.contactEmail)) {
@@ -173,6 +179,15 @@ function validateWebsiteContent(input, db) {
   }
   if (input.heroImageId && !db.prepare('SELECT id FROM website_media WHERE id=?').get(content.heroImageId)) {
     return { error: 'The selected hero photo does not exist' };
+  }
+  if (input.heroImagePreset != null && input.heroImagePreset !== '' && !content.heroImagePreset) {
+    return { error: 'Choose a valid homepage cover' };
+  }
+  if (content.heroImagePreset && !getWebsiteCoverPreset(content.heroImagePreset)) {
+    return { error: 'Choose a valid homepage cover' };
+  }
+  if (content.heroImageId && content.heroImagePreset) {
+    return { error: 'Choose either an uploaded hero photo or a seasonal cover' };
   }
   if (content.aboutImageId && !db.prepare('SELECT id FROM website_media WHERE id=?').get(content.aboutImageId)) {
     return { error: 'The selected About photo does not exist' };

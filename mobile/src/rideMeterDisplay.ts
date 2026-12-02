@@ -1,5 +1,12 @@
 const WAITING_RATE_PER_MIN = 0.18;
 export const MAX_ESTIMATE_MS = 10000;
+export const SEATBELT_NOTICE_MS = 10000;
+
+export function shouldShowSeatbeltNotice(startedAt: number | null | undefined, now: number): boolean {
+  if (typeof startedAt !== "number" || !Number.isFinite(startedAt)) return false;
+  const elapsed = now - startedAt;
+  return elapsed >= 0 && elapsed < SEATBELT_NOTICE_MS;
+}
 
 export function estimateRideMeter(
   waitMin: number | null | undefined,

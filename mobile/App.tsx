@@ -7,6 +7,7 @@ import {
   StatusBar,
   ScrollView,
   Platform,
+  AppState,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, typography } from "./src/theme";
@@ -21,7 +22,7 @@ import {
   User,
   dropSessionOnlyLogin,
 } from "./src/api";
-import { disconnectSocket } from "./src/socket";
+import { connectSocket, disconnectSocket, getSocket } from "./src/socket";
 import { Screen } from "./src/navigation";
 import LoginScreen from "./src/screens/LoginScreen";
 import RiderHome from "./src/screens/RiderHome";
@@ -38,7 +39,9 @@ import UpdateButton from "./src/components/UpdateButton";
 import NotificationButton from "./src/components/NotificationButton";
 import NotificationPrompt from "./src/components/NotificationPrompt";
 import LocationGate from "./src/components/LocationGate";
+import ThemeStickerStrip from "./src/components/ThemeStickerStrip";
 import PublicLanding from "./src/screens/PublicLanding";
+import { refreshAppTheme, subscribeToAppTheme } from "./src/theme";
 
 type TabKey = "home" | "trips" | "meter" | "profile";
 
@@ -52,17 +55,20 @@ const TABS: Array<{ key: TabKey; label: string; icon: string }> = [
 function TabBar({ active, onTab, isDriver }: { active: TabKey | null; onTab: (t: TabKey) => void; isDriver: boolean }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.tabbar, { paddingBottom: insets.bottom }]}>
-      {TABS.filter((t) => isDriver || t.key !== "meter").map((t) => {
-        const isActive = active === t.key;
-        return (
-          <TouchableOpacity key={t.key} style={styles.tab} onPress={() => onTab(t.key)}>
-            <Text style={[styles.tabIcon, isActive && { transform: [{ translateY: -2 }] }]}>{t.icon}</Text>
-            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>{t.label}</Text>
-            {isActive ? <View style={styles.tabBar} /> : null}
-          </TouchableOpacity>
-        );
-      })}
+    <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: colors.deep, borderTopColor: colors.border }]}>
+      <ThemeStickerStrip />
+      <View style={styles.tabbarItems}>
+        {TABS.filter((t) => isDriver || t.key !== "meter").map((t) => {
+          const isActive = active === t.key;
+          return (
+            <TouchableOpacity key={t.key} style={styles.tab} onPress={() => onTab(t.key)}>
+              <Text style={[styles.tabIcon, isActive && { transform: [{ translateY: -2 }] }]}>{t.icon}</Text>
+              <Text style={[styles.tabLabel, isActive && { color: colors.ocean, fontWeight: "800" }]}>{t.label}</Text>
+              {isActive ? <View style={[styles.tabBar, { backgroundColor: colors.ocean }]} /> : null}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -78,6 +84,7 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void })
     >
       <View style={styles.profileHero}>
         <NoticeBell />
+        <ThemeStickerStrip />
         <View style={styles.profileAvatar}>
           <Text style={styles.profileAvatarText}>{(user.name || user.phone || "P")[0].toUpperCase()}</Text>
         </View>
@@ -152,6 +159,32 @@ function Root() {
   const [booted, setBooted] = useState(false);
   const [screen, setScreen] = useState<Screen>({ name: "login" });
   const [showLanding, setShowLanding] = useState(Platform.OS === "web");
+  const [, setThemeRevision] = useState(0);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAppTheme(() => setThemeRevision((revision) => revision + 1));
+    const refresh = () => { void refreshAppTheme(); };
+    const interval = setInterval(refresh, 30000);
+    const appStateSubscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    if (typeof window !== "undefined") window.addEventListener("focus", refresh);
+    refresh();
+    return () => {
+      unsubscribe();
+      clearInterval(interval);
+      appStateSubscription.remove();
+      if (typeof window !== "undefined") window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const socket = getSocket() || connectSocket();
+    const refresh = () => { void refreshAppTheme(); };
+    socket.on("app-theme-updated", refresh);
+    return () => { socket.off("app-theme-updated", refresh); };
+  }, [user]);
 
   useEffect(() => {
     (async () => {
@@ -236,7 +269,7 @@ function Root() {
     activeTab !== null;
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: colors.deep }]}>
       <StatusBar
         barStyle={screen.name === "login" ? "light-content" : "light-content"}
         backgroundColor={colors.deep}
@@ -301,11 +334,12 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.deep },
   bootTitle: { color: colors.sand, fontSize: typography.heading, fontWeight: "800" },
   tabbar: {
-    flexDirection: "row",
+    flexDirection: "column",
     backgroundColor: colors.deep,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
+  tabbarItems: { flexDirection: "row" },
   tab: { flex: 1, alignItems: "center", paddingTop: 10, gap: 3 },
   tabIcon: { fontSize: 20 },
   tabLabel: { fontSize: 11, color: colors.textMuted, fontWeight: "600" },

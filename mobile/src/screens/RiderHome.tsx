@@ -19,6 +19,7 @@ import { connectSocket, getSocket } from "../socket";
 import MapView, { MapMarker, MapPoint } from "../components/MapView";
 import PlacePicker from "../components/PlacePicker";
 import ScheduleFields, { parseSchedule, toLocalDateStr, toLocalTimeStr } from "../components/ScheduleFields";
+import ThemeStickerStrip from "../components/ThemeStickerStrip";
 import { loadPlaces, PLACES } from "../places";
 
 type Props = {
@@ -558,6 +559,7 @@ export default function RiderHome({ onOpenRide }: Props) {
                 )}
               </TouchableOpacity>
             </View>
+            <ThemeStickerStrip compact />
             {!showRideOptions ? (
               <>
                 {bookedMsg ? <Text style={styles.bookedMsg}>✅ {bookedMsg}</Text> : null}
