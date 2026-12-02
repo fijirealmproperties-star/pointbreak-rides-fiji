@@ -50,10 +50,26 @@ jobs:
             "appName": "Pointbreak",
             "webDir": "dist",
             "backgroundColor": "#0A1628",
-            "server": { "url": "https://pointbreakridesfj.site.je", "androidScheme": "https", "allowNavigation": ["pointbreakridesfj.site.je", "*.site.je", "pointbreak-rides-fiji-production.up.railway.app"] }
+            "server": { "androidScheme": "https" }
           }
           EOF
           npx cap add android
+          test -f android/app/src/main/assets/public/index.html
+          node <<'NODE'
+          const fs = require('fs');
+          const pkg = require('./package.json');
+          const gradlePath = 'android/app/build.gradle';
+          const gradle = fs.readFileSync(gradlePath, 'utf8');
+          const match = pkg.version.match(/^(\d+)\.(\d+)\.(\d+)$/);
+          if (!match) throw new Error(`Invalid app version: ${pkg.version}`);
+          const versionCode = Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]);
+          if (!/versionCode\s+\d+/.test(gradle) || !/versionName\s+"[^"]+"/.test(gradle)) {
+            throw new Error('Could not locate Android versionCode/versionName');
+          }
+          fs.writeFileSync(gradlePath, gradle
+            .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
+            .replace(/versionName\s+"[^"]+"/, `versionName "${pkg.version}"`));
+          NODE
           mkdir -p assets
           cp public/icons/icon-512.png assets/icon-only.png
           cp public/icons/icon-maskable-512.png assets/icon-foreground.png
