@@ -7,7 +7,6 @@ import {
   StatusBar,
   ScrollView,
   Platform,
-  AppState,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, typography } from "./src/theme";
@@ -39,9 +38,7 @@ import UpdateButton from "./src/components/UpdateButton";
 import NotificationButton from "./src/components/NotificationButton";
 import NotificationPrompt from "./src/components/NotificationPrompt";
 import LocationGate from "./src/components/LocationGate";
-import ThemeStickerStrip from "./src/components/ThemeStickerStrip";
 import PublicLanding from "./src/screens/PublicLanding";
-import { refreshAppTheme, subscribeToAppTheme } from "./src/theme";
 
 type TabKey = "home" | "trips" | "meter" | "profile";
 
@@ -56,7 +53,6 @@ function TabBar({ active, onTab, isDriver }: { active: TabKey | null; onTab: (t:
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: colors.deep, borderTopColor: colors.border }]}>
-      <ThemeStickerStrip />
       <View style={styles.tabbarItems}>
         {TABS.filter((t) => isDriver || t.key !== "meter").map((t) => {
           const isActive = active === t.key;
@@ -83,8 +79,7 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void })
       contentContainerStyle={[styles.profileContent, { paddingBottom: insets.bottom + 24 }]}
     >
       <View style={styles.profileHero}>
-        <NoticeBell />
-        <ThemeStickerStrip />
+        {user.role !== "driver" ? <NoticeBell /> : null}
         <View style={styles.profileAvatar}>
           <Text style={styles.profileAvatarText}>{(user.name || user.phone || "P")[0].toUpperCase()}</Text>
         </View>
@@ -147,9 +142,6 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void })
         <Text style={styles.logoutText}>Logout</Text>
       </TouchableOpacity>
       <Text style={styles.surfTag}>Version 3.7.12</Text>
-      <Text style={styles.surfTag}>
-        🌊 Ride the wave · Pointbreak Fiji Rides · surf responsibly
-      </Text>
     </ScrollView>
   );
 }
@@ -159,32 +151,6 @@ function Root() {
   const [booted, setBooted] = useState(false);
   const [screen, setScreen] = useState<Screen>({ name: "login" });
   const [showLanding, setShowLanding] = useState(Platform.OS === "web");
-  const [, setThemeRevision] = useState(0);
-
-  useEffect(() => {
-    const unsubscribe = subscribeToAppTheme(() => setThemeRevision((revision) => revision + 1));
-    const refresh = () => { void refreshAppTheme(); };
-    const interval = setInterval(refresh, 30000);
-    const appStateSubscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh();
-    });
-    if (typeof window !== "undefined") window.addEventListener("focus", refresh);
-    refresh();
-    return () => {
-      unsubscribe();
-      clearInterval(interval);
-      appStateSubscription.remove();
-      if (typeof window !== "undefined") window.removeEventListener("focus", refresh);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    const socket = getSocket() || connectSocket();
-    const refresh = () => { void refreshAppTheme(); };
-    socket.on("app-theme-updated", refresh);
-    return () => { socket.off("app-theme-updated", refresh); };
-  }, [user]);
 
   useEffect(() => {
     (async () => {

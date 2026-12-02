@@ -8,6 +8,7 @@ let rides = [];
 let drivers = [];
 let liveRiders = [];
 let guestBookings = [];
+let emergencyAlerts = [];
 let websiteContent = null;
 let websitePosts = [];
 let websiteMedia = [];
@@ -490,6 +491,61 @@ async function loadNotices() {
   } catch (e) { /* ignore */ }
 }
 
+function renderEmergencyAlerts() {
+  const box = document.getElementById('emergency-alert-list');
+  const count = document.getElementById('emergency-alert-count');
+  if (!box) return;
+  const alerts = Array.isArray(emergencyAlerts) ? emergencyAlerts : [];
+  if (count) count.textContent = alerts.length ? `${alerts.length} recent` : 'No alerts';
+  if (!alerts.length) {
+    box.innerHTML = '<p class="empty">No emergency alerts received.</p>';
+    return;
+  }
+  box.innerHTML = alerts.map((alert) => {
+    const lat = alert.driver_lat == null ? NaN : Number(alert.driver_lat);
+    const lng = alert.driver_lng == null ? NaN : Number(alert.driver_lng);
+    const alertTitle = alert.alert_type === 'sos'
+      ? `SOS · ${alert.ride_id ? alert.ride_status || 'Active ride' : 'No active ride'}`
+      : `EMERGENCY · ${alert.ride_status || 'Active ride'}`;
+    const locationLink = Number.isFinite(lat) && Number.isFinite(lng)
+      ? `<a href="https://maps.google.com/?q=${lat},${lng}" target="_blank" rel="noopener noreferrer">Open driver location ↗</a>`
+      : '<span class="admin-hint">Driver location unavailable</span>';
+    return `
+      <article class="emergency-alert-card">
+        <div class="emergency-alert-heading">
+          <strong>🚨 ${escapeHtml(alertTitle)}</strong>
+          <time>${escapeHtml(alert.created_at || 'Time unavailable')} UTC</time>
+        </div>
+        <div class="emergency-alert-details">
+          <p><b>Driver:</b> ${escapeHtml(alert.driver_name)} · ${escapeHtml(alert.driver_phone)}</p>
+          <p><b>Vehicle:</b> ${escapeHtml(alert.vehicle_model || 'Unavailable')} · ${escapeHtml(alert.license_plate || 'No plate recorded')}</p>
+          <p><b>Rider:</b> ${alert.rider_name ? `${escapeHtml(alert.rider_name)} · ${escapeHtml(alert.rider_phone || 'Unavailable')}` : 'No active rider'}</p>
+          <p><b>Pickup:</b> ${escapeHtml(alert.pickup_place || 'Unavailable')}</p>
+          <p><b>Destination:</b> ${escapeHtml(alert.dropoff_place || 'Unavailable')}</p>
+          <p><b>Ride ID:</b> ${escapeHtml(alert.ride_id || 'No active ride')}</p>
+        </div>
+        <div class="emergency-alert-location">${locationLink}</div>
+      </article>`;
+  }).join('');
+}
+
+async function loadEmergencyAlerts() {
+  if (!adminToken) return;
+  const count = document.getElementById('emergency-alert-count');
+  try {
+    const res = await fetch(`${API_URL}/api/admin/emergency-alerts`, {
+      headers: { 'Authorization': `Bearer ${adminToken}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+    emergencyAlerts = Array.isArray(data.alerts) ? data.alerts : [];
+    renderEmergencyAlerts();
+  } catch (error) {
+    if (count) count.textContent = 'Could not refresh';
+    console.warn('Could not refresh emergency alerts:', error.message);
+  }
+}
+
 async function deleteNotice(id) {
   if (!adminToken || !confirm('Remove this notice from users\' bells?')) return;
   await fetch(`${API_URL}/api/admin/notices/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + adminToken } });
@@ -849,6 +905,7 @@ async function loadCounts() {
 async function loadInitialData() {
   loadCounts();
   loadNotices();
+  loadEmergencyAlerts();
   loadAccounts();
   loadGuestBookings();
   try {
@@ -930,6 +987,7 @@ async function pollData() {
   if (!adminToken || !adminUserName) return;
   loadCounts();
   loadGuestBookings();
+  loadEmergencyAlerts();
   try {
     const headers = adminToken ? { 'Authorization': `Bearer ${adminToken}` } : {};
     const [ridesRes, driversRes] = await Promise.all([

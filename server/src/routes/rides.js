@@ -5,6 +5,8 @@ const { haversine, calculateFare, computeRoutePath } = require('../rides/fare');
 const { getRoadRoute } = require('../rides/routing');
 const { loadRide, rideEnvelope, rideForDriver } = require('../rides/ride-utils');
 const { cancellationFee } = require('../rides/matching');
+const { sendPush } = require('../push');
+const { mailConfigured, sendMail } = require('../verify');
 
 const AVG_SPEED_KMH = 30;
 // Demo/testing builds may reveal a ride's pickup code to its assigned driver.
@@ -231,6 +233,83 @@ module.exports = (db, io, matchingEngine) => {
       res.json(rideForDriver(ride));
     } catch (err) {
       res.status(500).json({ error: 'Failed to update ride' });
+    }
+  });
+
+  router.post('/:id/emergency', requireRole('driver'), async (req, res) => {
+    try {
+      const driver = db.prepare('SELECT * FROM drivers WHERE user_id=?').get(req.user.userId);
+      if (!driver) return res.status(403).json({ error: 'Driver record not found' });
+
+      const ride = loadRide(db, req.params.id);
+      if (!ride) return res.status(404).json({ error: 'Ride not found' });
+      if (ride.driver_id !== driver.id) return res.status(403).json({ error: 'Not your ride' });
+      if (!['accepted', 'arrived', 'in_progress'].includes(ride.status)) {
+        return res.status(400).json({ error: 'Emergency alerts are only available for active rides' });
+      }
+
+      const id = uuidv4();
+      const result = db.prepare(`
+        INSERT OR IGNORE INTO emergency_alerts
+          (id, ride_id, driver_id, driver_name, driver_phone, vehicle_model, license_plate,
+           rider_id, rider_name, rider_phone, pickup_place, dropoff_place, ride_status, driver_lat, driver_lng)
+        SELECT ?, r.id, d.id, d.full_name, d.phone, d.vehicle_model, d.license_plate,
+               r.rider_id, COALESCE(rider.name, 'Unknown rider'), COALESCE(rider.phone, 'Unavailable'),
+               r.pickup_place, r.dropoff_place, r.status, COALESCE(r.driver_lat, d.lat), COALESCE(r.driver_lng, d.lng)
+        FROM rides r
+        JOIN drivers d ON d.id=r.driver_id
+        LEFT JOIN users rider ON rider.id=r.rider_id
+        WHERE r.id=? AND d.user_id=? AND r.status IN ('accepted', 'arrived', 'in_progress')
+      `).run(id, req.params.id, req.user.userId);
+      const saved = db.prepare('SELECT id FROM emergency_alerts WHERE ride_id=?').get(req.params.id);
+      if (!saved) return res.status(409).json({ error: 'This ride is no longer active' });
+      if (!result || result.changes !== 1) {
+        return res.json({ ok: true, id: saved.id, alreadySent: true });
+      }
+
+      const alert = db.prepare('SELECT * FROM emergency_alerts WHERE id=?').get(id);
+      const pushBody = `Driver ${alert.driver_name} (${alert.driver_phone}); rider ${alert.rider_name} (${alert.rider_phone}); ${alert.pickup_place} to ${alert.dropoff_place}.`;
+      const adminUsers = db.prepare("SELECT id FROM users WHERE role='admin'").all();
+      const adminEmails = mailConfigured()
+        ? db.prepare(`
+            SELECT email FROM users WHERE role='admin' AND email IS NOT NULL AND TRIM(email)!=''
+            UNION
+            SELECT email FROM website_admins WHERE email IS NOT NULL AND TRIM(email)!=''
+          `).all().map((row) => row.email)
+        : [];
+      const emailText = [
+        'A driver has sent an emergency alert.',
+        '',
+        `Driver: ${alert.driver_name} (${alert.driver_phone})`,
+        `Vehicle: ${alert.vehicle_model || 'Unavailable'} · ${alert.license_plate || 'No plate recorded'}`,
+        `Rider: ${alert.rider_name} (${alert.rider_phone})`,
+        `Ride: ${alert.ride_id} · ${alert.ride_status}`,
+        `Pickup: ${alert.pickup_place}`,
+        `Destination: ${alert.dropoff_place}`,
+        `Driver location: ${alert.driver_lat == null || alert.driver_lng == null ? 'Unavailable' : `${alert.driver_lat}, ${alert.driver_lng}`}`,
+        `Reported at: ${alert.created_at} UTC`,
+      ].join('\n');
+      const notifications = [
+        ...adminUsers.map(({ id: adminId }) =>
+          Promise.resolve().then(() => sendPush(db, adminId, {
+            title: '🚨 Driver emergency alert',
+            body: pushBody.slice(0, 350),
+            tag: `emergency-${id}`,
+            rideId: alert.ride_id,
+          })).catch((error) => console.error('[emergency] push failed:', error.message))
+        ),
+        ...adminEmails.map((email) =>
+          Promise.resolve().then(() => sendMail(email, `Emergency alert · Ride ${alert.ride_id}`, emailText))
+            .then((sent) => { if (!sent) console.error('[emergency] email was not accepted by the provider'); })
+            .catch((error) => console.error('[emergency] email failed:', error.message))
+        ),
+      ];
+      void Promise.all(notifications).catch((error) => console.error('[emergency] notifications failed:', error.message));
+
+      res.status(201).json({ ok: true, id });
+    } catch (err) {
+      console.error('[emergency] alert could not be recorded:', err.message);
+      res.status(500).json({ error: 'Could not send the emergency alert. Please try again.' });
     }
   });
 

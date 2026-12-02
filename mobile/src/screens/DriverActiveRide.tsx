@@ -60,6 +60,9 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   const [codeError, setCodeError] = useState("");
   const [busy, setBusy] = useState(false);
   const [revealing, setRevealing] = useState(false);
+  const [emergencyBusy, setEmergencyBusy] = useState(false);
+  const [emergencySent, setEmergencySent] = useState(false);
+  const [emergencyError, setEmergencyError] = useState("");
   const mountedRef = useRef(true);
   const rerouteRef = useRef<{ lat: number; lng: number; at: number; busy: boolean; status: string } | null>(null);
   const liveRouteRef = useRef<MapPoint[] | null>(null);
@@ -143,6 +146,12 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    setEmergencyBusy(false);
+    setEmergencySent(false);
+    setEmergencyError("");
+  }, [rideId]);
 
   const status = ride?.status || "accepted";
 
@@ -326,6 +335,20 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
     }
   }
 
+  async function sendEmergencyAlert() {
+    if (emergencyBusy || emergencySent) return;
+    setEmergencyBusy(true);
+    setEmergencyError("");
+    try {
+      await api(`/rides/${rideId}/emergency`, { method: "POST", body: {} });
+      setEmergencySent(true);
+    } catch (e: any) {
+      setEmergencyError(e.message || "Could not send the emergency alert. Please try again.");
+    } finally {
+      setEmergencyBusy(false);
+    }
+  }
+
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -476,6 +499,22 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
               <Text style={styles.fare}>{fmtFare(ride.fare)}</Text>
             </View>
 
+            {["accepted", "arrived", "in_progress"].includes(status) ? (
+              <View style={styles.emergencyAction}>
+                <TouchableOpacity
+                  style={[styles.emergencyBtn, (emergencyBusy || emergencySent) && styles.btnDisabled]}
+                  onPress={sendEmergencyAlert}
+                  disabled={emergencyBusy || emergencySent}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send emergency alert to admin"
+                >
+                  <Text style={styles.emergencyBtnText}>
+                    {emergencyBusy ? "Sending emergency alert…" : emergencySent ? "Emergency alert sent to admin" : "🚨 EMERGENCY — ALERT ADMIN"}
+                  </Text>
+                </TouchableOpacity>
+                {emergencyError ? <Text style={styles.emergencyError}>{emergencyError}</Text> : null}
+              </View>
+            ) : null}
             {status === "in_progress" ? <TaxiMeter ride={ride} /> : null}
 
             <View style={styles.actions}>
@@ -595,6 +634,15 @@ const styles = StyleSheet.create({
   riderSub: { color: colors.textMuted, fontSize: typography.small, marginTop: 2 },
   fare: { color: colors.ocean, fontSize: typography.heading, fontWeight: "800" },
   actions: { gap: 10, marginTop: 14 },
+  emergencyAction: { gap: 6, marginTop: 14 },
+  emergencyBtn: {
+    alignItems: "center",
+    backgroundColor: colors.coral,
+    borderRadius: 14,
+    padding: 14,
+  },
+  emergencyBtnText: { color: "#fff", fontSize: typography.small, fontWeight: "900", letterSpacing: 0.4 },
+  emergencyError: { color: colors.coral, fontSize: typography.small, fontWeight: "700", textAlign: "center" },
   primaryBtn: { borderRadius: 14, padding: 15, alignItems: "center" },
   primaryBtnText: { color: "#fff", fontWeight: "800", fontSize: typography.subtitle },
   btnDisabled: { opacity: 0.45 },

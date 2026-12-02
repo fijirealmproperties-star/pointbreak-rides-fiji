@@ -6,13 +6,14 @@ import { api } from "../api";
 import { enablePush, pushSupported } from "../push";
 
 type Notice = { id: string; title: string; body: string; created_at: string; read: boolean };
+type Props = { variant?: "floating" | "tile" };
 
 function when(s: string) {
   const d = new Date(s.replace(" ", "T") + "Z");
   return isNaN(d.getTime()) ? "" : d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-export default function NoticeBell() {
+export default function NoticeBell({ variant = "floating" }: Props) {
   const insets = useSafeAreaInsets();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [unread, setUnread] = useState(0);
@@ -49,11 +50,15 @@ export default function NoticeBell() {
   return (
     <>
       <TouchableOpacity
-        style={styles.bell}
+        style={variant === "tile" ? styles.tileBell : styles.bell}
         onPress={openPanel}
         accessibilityLabel="Notifications"
       >
-        <Text style={styles.bellIcon}>🔔</Text>
+        {variant === "tile" ? (
+          <Text style={styles.tileLabel}>🔔 Notifications</Text>
+        ) : (
+          <Text style={styles.bellIcon}>🔔</Text>
+        )}
         {unread > 0 ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text>
@@ -111,7 +116,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  tileBell: {
+    flex: 1,
+    minHeight: 63,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
   bellIcon: { fontSize: 20 },
+  tileLabel: { color: colors.textMuted, fontSize: typography.tiny },
   badge: {
     position: "absolute",
     top: -4,

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { registerRootComponent } from "expo";
-import { initializeAppTheme, colors, typography } from "./src/theme";
+import { colors, typography } from "./src/theme";
 
 function Bootstrap() {
   const [AppComponent, setAppComponent] = useState<React.ComponentType | null>(null);
@@ -10,7 +10,6 @@ function Bootstrap() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      await initializeAppTheme();
       const appModule = await import("./App");
       if (mounted) setAppComponent(() => appModule.default);
     })().catch((reason) => {

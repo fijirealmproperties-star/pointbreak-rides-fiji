@@ -86,6 +86,46 @@ CREATE TABLE IF NOT EXISTS rides (
   rating INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS emergency_alerts (
+  id TEXT PRIMARY KEY,
+  ride_id TEXT NOT NULL UNIQUE,
+  driver_id TEXT NOT NULL,
+  driver_name TEXT NOT NULL,
+  driver_phone TEXT NOT NULL,
+  vehicle_model TEXT,
+  license_plate TEXT,
+  rider_id TEXT NOT NULL,
+  rider_name TEXT NOT NULL,
+  rider_phone TEXT NOT NULL,
+  pickup_place TEXT NOT NULL,
+  dropoff_place TEXT NOT NULL,
+  ride_status TEXT NOT NULL,
+  driver_lat REAL,
+  driver_lng REAL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_emergency_alerts_created_at ON emergency_alerts(created_at);
+
+CREATE TABLE IF NOT EXISTS driver_sos_alerts (
+  id TEXT PRIMARY KEY,
+  driver_id TEXT NOT NULL,
+  driver_name TEXT NOT NULL,
+  driver_phone TEXT NOT NULL,
+  vehicle_model TEXT,
+  license_plate TEXT,
+  ride_id TEXT,
+  rider_id TEXT,
+  rider_name TEXT,
+  rider_phone TEXT,
+  pickup_place TEXT,
+  dropoff_place TEXT,
+  ride_status TEXT,
+  driver_lat REAL,
+  driver_lng REAL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_driver_sos_alerts_created_at ON driver_sos_alerts(created_at);
+
 CREATE TABLE IF NOT EXISTS guest_bookings (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
