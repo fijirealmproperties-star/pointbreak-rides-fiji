@@ -1,6 +1,8 @@
 const express = require('express');
+const { v4: uuidv4 } = require('uuid');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { rideForDriver } = require('../rides/ride-utils');
+const { sendPush } = require('../push');
 const { normEmail, validEmail, mailConfigured, sendMail } = require('../verify');
 
 const router = express.Router();
@@ -65,6 +67,98 @@ module.exports = (db, matchingEngine) => {
     }
   });
 
+  router.post('/sos', (req, res) => {
+    try {
+      const driver = driverFor(req.user.userId);
+      if (!driver) return res.status(404).json({ error: 'Driver record not found' });
+
+      const activeRide = db.prepare(`
+        SELECT r.*, u.name AS rider_name, u.phone AS rider_phone
+        FROM rides r
+        LEFT JOIN users u ON u.id=r.rider_id
+        WHERE r.driver_id=? AND r.status IN (${ACTIVE_STATUSES.map(() => '?').join(',')})
+        ORDER BY r.requested_at DESC
+      `).get(driver.id, ...ACTIVE_STATUSES);
+      const lat = Number(req.body && req.body.lat);
+      const lng = Number(req.body && req.body.lng);
+      const hasReportedLocation =
+        Number.isFinite(lat) && lat >= -90 && lat <= 90 &&
+        Number.isFinite(lng) && lng >= -180 && lng <= 180;
+      const id = uuidv4();
+      const result = db.prepare(`
+        INSERT INTO driver_sos_alerts
+          (id, driver_id, driver_name, driver_phone, vehicle_model, license_plate,
+           ride_id, rider_id, rider_name, rider_phone, pickup_place, dropoff_place,
+           ride_status, driver_lat, driver_lng)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        driver.id,
+        driver.full_name || 'Unknown driver',
+        driver.phone || 'Unavailable',
+        driver.vehicle_model,
+        driver.license_plate,
+        activeRide ? activeRide.id : null,
+        activeRide ? activeRide.rider_id : null,
+        activeRide ? activeRide.rider_name || 'Unknown rider' : null,
+        activeRide ? activeRide.rider_phone || 'Unavailable' : null,
+        activeRide ? activeRide.pickup_place : null,
+        activeRide ? activeRide.dropoff_place : null,
+        activeRide ? activeRide.status : null,
+        hasReportedLocation ? lat : activeRide && activeRide.driver_lat != null ? activeRide.driver_lat : driver.lat,
+        hasReportedLocation ? lng : activeRide && activeRide.driver_lng != null ? activeRide.driver_lng : driver.lng
+      );
+      if (!result || result.changes !== 1) {
+        return res.status(500).json({ error: 'Could not save the SOS alert' });
+      }
+
+      const alert = db.prepare('SELECT * FROM driver_sos_alerts WHERE id=?').get(id);
+      const rideSummary = alert.ride_id
+        ? `Ride ${alert.ride_id}; rider ${alert.rider_name} (${alert.rider_phone}); ${alert.pickup_place} to ${alert.dropoff_place}.`
+        : 'No active ride.';
+      const adminUsers = db.prepare("SELECT id FROM users WHERE role='admin'").all();
+      const adminEmails = mailConfigured()
+        ? db.prepare(`
+            SELECT email FROM users WHERE role='admin' AND email IS NOT NULL AND TRIM(email)!=''
+            UNION
+            SELECT email FROM website_admins WHERE email IS NOT NULL AND TRIM(email)!=''
+          `).all().map((row) => row.email)
+        : [];
+      const emailText = [
+        'A driver has sent an SOS alert.',
+        '',
+        `Driver: ${alert.driver_name} (${alert.driver_phone})`,
+        `Vehicle: ${alert.vehicle_model || 'Unavailable'} · ${alert.license_plate || 'No plate recorded'}`,
+        `Ride: ${alert.ride_id || 'No active ride'}`,
+        `Rider: ${alert.rider_name ? `${alert.rider_name} (${alert.rider_phone})` : 'No active rider'}`,
+        `Pickup: ${alert.pickup_place || 'Unavailable'}`,
+        `Destination: ${alert.dropoff_place || 'Unavailable'}`,
+        `Driver location: ${alert.driver_lat == null || alert.driver_lng == null ? 'Unavailable' : `${alert.driver_lat}, ${alert.driver_lng}`}`,
+        `Reported at: ${alert.created_at} UTC`,
+      ].join('\n');
+      const notifications = [
+        ...adminUsers.map(({ id: adminId }) =>
+          Promise.resolve().then(() => sendPush(db, adminId, {
+            title: '🚨 Driver SOS',
+            body: `SOS from ${alert.driver_name} (${alert.driver_phone}). ${rideSummary}`.slice(0, 350),
+            tag: `driver-sos-${id}`,
+          })).catch((error) => console.error('[driver-sos] push failed:', error.message))
+        ),
+        ...adminEmails.map((email) =>
+          Promise.resolve().then(() => sendMail(email, `Driver SOS · ${alert.driver_name}`, emailText))
+            .then((sent) => { if (!sent) console.error('[driver-sos] email was not accepted by the provider'); })
+            .catch((error) => console.error('[driver-sos] email failed:', error.message))
+        ),
+      ];
+      void Promise.all(notifications).catch((error) => console.error('[driver-sos] notifications failed:', error.message));
+
+      res.status(201).json({ ok: true, id });
+    } catch (error) {
+      console.error('[driver-sos] alert could not be recorded:', error.message);
+      res.status(500).json({ error: 'Could not send the SOS alert. Please try again.' });
+    }
+  });
+
   router.get('/active', (req, res) => {
     const driver = driverFor(req.user.userId);
     if (!driver) return res.status(404).json({ error: 'Driver record not found' });
@@ -106,12 +200,29 @@ module.exports = (db, matchingEngine) => {
         ? Math.round((rated.reduce((sum, r) => sum + Number(r.rating), 0) / rated.length) * 10) / 10
         : null;
       const total_earnings = Math.round(completed.reduce((sum, r) => sum + (Number(r.fare) || 0), 0) * 100) / 100;
+      const recentRideEarnings = db.prepare(`
+        SELECT COALESCE(SUM(fare), 0) AS total
+        FROM rides
+        WHERE driver_id=? AND status='completed'
+          AND COALESCE(completed_at, requested_at) >= datetime('now', '-7 days')
+      `).get(driver.id);
+      const recentMeterEarnings = db.prepare(`
+        SELECT COALESCE(SUM(total_fare), 0) AS total
+        FROM roadside_trips
+        WHERE driver_id=? AND status='finished'
+          AND COALESCE(ended_at, created_at) >= datetime('now', '-7 days')
+      `).get(driver.id);
+      const weekly_earnings = Math.round(
+        ((Number(recentRideEarnings && recentRideEarnings.total) || 0) +
+          (Number(recentMeterEarnings && recentMeterEarnings.total) || 0)) * 100
+      ) / 100;
 
       res.json({
         total_trips: all.c,
         completed_trips: completed.length,
         average_rating,
         total_earnings,
+        weekly_earnings,
         cancelled_trips: cancelled.c,
       });
     } catch (err) {

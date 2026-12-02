@@ -693,6 +693,65 @@ main {
   padding: 1.25rem 1.5rem;
 }
 
+.emergency-alert-section .section-header {
+  align-items: flex-start;
+}
+
+.emergency-alert-section h2 {
+  color: var(--red);
+}
+
+.emergency-alert-list {
+  display: grid;
+  gap: 10px;
+}
+
+.emergency-alert-card {
+  padding: 14px;
+  border: 1px solid rgba(232, 64, 64, 0.55);
+  border-left: 4px solid var(--red);
+  border-radius: var(--radius-md);
+  background: var(--red-bg);
+}
+
+.emergency-alert-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--red);
+}
+
+.emergency-alert-heading time {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.emergency-alert-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 6px 16px;
+  margin-top: 10px;
+}
+
+.emergency-alert-details p {
+  overflow-wrap: anywhere;
+}
+
+.emergency-alert-details b {
+  color: var(--text-secondary);
+}
+
+.emergency-alert-location {
+  margin-top: 10px;
+  font-weight: 700;
+}
+
+.emergency-alert-location a {
+  color: var(--accent);
+}
+
 .register-row {
   display: flex;
   gap: 0.75rem;

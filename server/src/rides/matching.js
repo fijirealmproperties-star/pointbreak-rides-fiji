@@ -523,6 +523,15 @@ class MatchingEngine {
 
     const fresh = loadRide(this.db, rideId);
     this._emitToUser(ride.rider_id, 'ride_status', rideEnvelope(fresh));
+    if (nextStatus === 'arrived') {
+      sendPush(this.db, ride.rider_id, {
+        title: '🚗 Your driver has arrived',
+        body: 'Your driver is waiting at pickup. Please head outside.',
+        tag: `ride-${rideId}`,
+        rideId,
+        sound: 'default',
+      }).catch((error) => console.error('Could not send driver-arrived alert:', error));
+    }
     return fresh;
   }
 

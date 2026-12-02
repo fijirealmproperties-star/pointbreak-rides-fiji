@@ -6,12 +6,14 @@ import {
   StyleSheet,
   ActivityIndicator,
   Animated,
+  Modal,
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate, statusColor } from "../theme";
 import { api, getToken, Ride, parsePath } from "../api";
 import { connectSocket, getSocket } from "../socket";
+import { startArrivalAlert, stopArrivalAlert } from "../push";
 import MapView, { MapMarker } from "../components/MapView";
 import TaxiMeter from "../components/TaxiMeter";
 import { SEATBELT_NOTICE_MS, shouldShowSeatbeltNotice } from "../rideMeterDisplay";
@@ -126,6 +128,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   const [rated, setRated] = useState(false);
   const [rateBusy, setRateBusy] = useState(false);
   const [noticeNow, setNoticeNow] = useState(() => Date.now());
+  const [arrivalAlertVisible, setArrivalAlertVisible] = useState(false);
   const farePulse = useRef(new Animated.Value(0)).current;
   const mountedRef = useRef(true);
 
@@ -201,6 +204,19 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
 
   const status = ride?.status || "requested";
   const meterStartedAt = parseServerDate(ride?.meter_started_at)?.getTime();
+  useEffect(() => {
+    if (status === "arrived") setArrivalAlertVisible(true);
+  }, [rideId, status]);
+
+  useEffect(() => {
+    if (!arrivalAlertVisible) {
+      stopArrivalAlert();
+      return;
+    }
+    startArrivalAlert();
+    return stopArrivalAlert;
+  }, [arrivalAlertVisible]);
+
   useEffect(() => {
     if (status !== "completed") {
       farePulse.setValue(0);
@@ -449,6 +465,10 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
                   <Text style={styles.seatbeltNoticeTitle}>BUCKLE UP</Text>
                   <Text style={styles.seatbeltNoticeText}>Your ride has started. Please buckle up.</Text>
                 </View>
+                <View style={styles.noSmokingNotice} accessibilityLabel="No smoking in the vehicle">
+                  <Text style={styles.noSmokingIcon}>🚭</Text>
+                  <Text style={styles.noSmokingTitle}>NO SMOKING</Text>
+                </View>
               </View>
             ) : (
               <TaxiMeter ride={ride} showWaitingTimer={true} />
@@ -536,12 +556,76 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
           </TouchableOpacity>
         ) : null}
       </View>
+      <Modal
+        visible={arrivalAlertVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setArrivalAlertVisible(false)}
+      >
+        <View style={styles.arrivalModalBackdrop}>
+          <View style={styles.arrivalModalCard}>
+            <Text style={styles.arrivalModalIcon}>🚗</Text>
+            <Text style={styles.arrivalModalTitle}>Your driver has arrived</Text>
+            <Text style={styles.arrivalModalBody}>
+              Your driver is waiting at {ride.pickup_place}. Please head outside.
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={styles.arrivalModalButton}
+              onPress={() => setArrivalAlertVisible(false)}
+            >
+              <Text style={styles.arrivalModalButtonText}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.deep },
+  arrivalModalBackdrop: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    backgroundColor: "rgba(4,10,20,0.72)",
+  },
+  arrivalModalCard: {
+    width: "100%",
+    maxWidth: 380,
+    alignItems: "center",
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: colors.amber,
+    padding: 24,
+    backgroundColor: colors.card,
+  },
+  arrivalModalIcon: { fontSize: 42, marginBottom: 8 },
+  arrivalModalTitle: {
+    color: colors.text,
+    fontSize: typography.heading,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  arrivalModalBody: {
+    color: colors.textMuted,
+    fontSize: typography.body,
+    lineHeight: 20,
+    textAlign: "center",
+    marginTop: 10,
+    marginBottom: 18,
+  },
+  arrivalModalButton: {
+    alignSelf: "stretch",
+    minHeight: 48,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.ocean,
+  },
+  arrivalModalButtonText: { color: colors.foam, fontSize: typography.body, fontWeight: "800" },
   loadingText: { color: colors.textMuted, marginTop: 12 },
   errorText: { color: colors.coral, fontSize: typography.body, marginBottom: 16, textAlign: "center" },
   mapAttribution: {
@@ -609,6 +693,18 @@ const styles = StyleSheet.create({
   seatbeltNoticeCopy: { alignItems: "center", marginTop: 4 },
   seatbeltNoticeTitle: { color: colors.amber, fontSize: typography.subtitle, fontWeight: "900", letterSpacing: 1 },
   seatbeltNoticeText: { color: colors.text, fontSize: typography.small, marginTop: 4, textAlign: "center" },
+  noSmokingNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  noSmokingIcon: { fontSize: 20 },
+  noSmokingTitle: { color: colors.coral, fontSize: typography.small, fontWeight: "900", letterSpacing: 1 },
   card: {
     backgroundColor: colors.card,
     borderTopLeftRadius: 24,

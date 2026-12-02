@@ -96,6 +96,7 @@ async function sendPush(db, userId, payload, options = {}) {
   const rows = db.prepare('SELECT endpoint, sub_json FROM push_subscriptions WHERE user_id=?').all(userId);
   let sent = 0;
   if (fcm) {
+    const sound = payload.sound === 'default' ? 'default' : undefined;
     const tokens = options.fcmToken
       ? db.prepare('SELECT token FROM fcm_tokens WHERE user_id=? AND token=?').all(userId, options.fcmToken)
       : db.prepare('SELECT token FROM fcm_tokens WHERE user_id=?').all(userId);
@@ -104,8 +105,13 @@ async function sendPush(db, userId, payload, options = {}) {
         await fcm.send({
           token: t.token,
           notification: { title: String(payload.title || 'Pointbreak'), body: String(payload.body || '') },
-          data: { tag: String(payload.tag || '') },
-          android: { priority: 'high', ttl: 60000, notification: { tag: payload.tag || undefined, channelId: 'default' } },
+          data: { tag: String(payload.tag || ''), rideId: String(payload.rideId || '') },
+          android: {
+            priority: 'high',
+            ttl: 60000,
+            notification: { tag: payload.tag || undefined, channelId: 'default', ...(sound ? { sound } : {}) },
+          },
+          ...(sound ? { apns: { payload: { aps: { sound } } } } : {}),
         });
         sent += 1;
       } catch (e) {

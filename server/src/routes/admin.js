@@ -154,6 +154,29 @@ module.exports = (db, matchingEngine, io) => {
     res.json({ rides });
   });
 
+  router.get('/emergency-alerts', (req, res) => {
+    try {
+      const alerts = db.prepare(`
+        SELECT * FROM (
+          SELECT id, 'emergency' AS alert_type, ride_id, driver_id, driver_name, driver_phone,
+                 vehicle_model, license_plate, rider_id, rider_name, rider_phone, pickup_place,
+                 dropoff_place, ride_status, driver_lat, driver_lng, created_at
+          FROM emergency_alerts
+          UNION ALL
+          SELECT id, 'sos' AS alert_type, ride_id, driver_id, driver_name, driver_phone,
+                 vehicle_model, license_plate, rider_id, rider_name, rider_phone, pickup_place,
+                 dropoff_place, ride_status, driver_lat, driver_lng, created_at
+          FROM driver_sos_alerts
+        )
+        ORDER BY created_at DESC LIMIT 50
+      `).all();
+      res.json({ alerts });
+    } catch (error) {
+      console.error('[admin] emergency alerts could not be loaded:', error.message);
+      res.status(500).json({ error: 'Could not load emergency alerts' });
+    }
+  });
+
   router.get('/guest-bookings', (req, res) => {
     const bookings = db.prepare(`
       SELECT id, name, email, phone, pickup, dropoff, scheduled_at, passengers, notes,

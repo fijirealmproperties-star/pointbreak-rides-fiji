@@ -15,7 +15,7 @@ import { api, getToken, Ride } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { haversine, requestCurrentLocation, watchCurrentLocation } from "../geo";
 import MapView from "../components/MapView";
-import ThemeStickerStrip from "../components/ThemeStickerStrip";
+import NoticeBell from "../components/NoticeBell";
 import { enablePush, primeAudio, startRideAlert, stopRideAlert } from "../push";
 
 type Props = {
@@ -50,6 +50,9 @@ export default function DriverHome({ onOpenRide }: Props) {
   const [locationError, setLocationError] = useState("");
   const [locatingLocation, setLocatingLocation] = useState(true);
   const [startingOnline, setStartingOnline] = useState(false);
+  const [sosSending, setSosSending] = useState(false);
+  const [sosSent, setSosSent] = useState(false);
+  const [sosError, setSosError] = useState("");
   const requestRef = useRef<Ride | null>(null);
   const wentOnlineRef = useRef(false);
 
@@ -311,6 +314,23 @@ export default function DriverHome({ onOpenRide }: Props) {
     }
   }
 
+  async function sendSos() {
+    if (sosSending || sosSent) return;
+    setSosSending(true);
+    setSosError("");
+    try {
+      await api("/drivers/sos", {
+        method: "POST",
+        body: driverPosition ? { lat: driverPosition.lat, lng: driverPosition.lng } : {},
+      });
+      setSosSent(true);
+    } catch (e: any) {
+      setSosError(e.message || "Could not send the SOS alert. Please try again.");
+    } finally {
+      setSosSending(false);
+    }
+  }
+
   async function accept() {
     const ride = requestRef.current;
     if (!ride) return;
@@ -377,7 +397,7 @@ export default function DriverHome({ onOpenRide }: Props) {
                 if (online) api("/drivers/location", { method: "POST", body: { lat: p.lat, lng: p.lng } }).catch(() => {});
               }}
               markers={[
-                { id: "me", lat: driverPosition.lat, lng: driverPosition.lng, color: status === "online" ? colors.green : colors.ocean, label: "You", icon: vehicleIcon },
+                { id: "me", lat: driverPosition.lat, lng: driverPosition.lng, color: status === "online" ? colors.green : colors.ocean, icon: vehicleIcon },
               ]}
             />
             <View style={styles.mapAttribution}>
@@ -426,7 +446,6 @@ export default function DriverHome({ onOpenRide }: Props) {
           />
         }
       >
-        <ThemeStickerStrip compact />
         {lastRefresh ? (
           <Text style={styles.refreshStamp}>Updated {lastRefresh}</Text>
         ) : null}
@@ -499,12 +518,21 @@ export default function DriverHome({ onOpenRide }: Props) {
                 <Text style={styles.infoValue}>{stats?.total_trips ?? "—"}</Text>
                 <Text style={styles.infoLabel}>Trips</Text>
               </View>
-              <View style={styles.infoCard}>
-                <Text style={styles.infoValue}>
-                  {stats ? fmtFare(stats.total_earnings) : "—"}
+              <NoticeBell variant="tile" />
+            </View>
+            <View style={styles.sosWrap}>
+              <TouchableOpacity
+                style={[styles.sosButton, (sosSending || sosSent) && styles.sosButtonDisabled]}
+                onPress={sendSos}
+                disabled={sosSending || sosSent}
+                accessibilityRole="button"
+                accessibilityLabel="Send SOS alert to admin"
+              >
+                <Text style={styles.sosButtonText}>
+                  {sosSending ? "Sending SOS…" : sosSent ? "SOS SENT TO ADMIN" : "🚨 SOS — ALERT ADMIN"}
                 </Text>
-                <Text style={styles.infoLabel}>Earned</Text>
-              </View>
+              </TouchableOpacity>
+              {sosError ? <Text style={styles.sosError}>{sosError}</Text> : null}
             </View>
           </>
         )}
@@ -675,6 +703,19 @@ const styles = StyleSheet.create({
   },
   infoValue: { color: colors.text, fontSize: typography.body, fontWeight: "800" },
   infoLabel: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 3 },
+  sosWrap: { marginTop: 12, gap: 6 },
+  sosButton: {
+    minHeight: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: colors.coral,
+  },
+  sosButtonDisabled: { opacity: 0.55 },
+  sosButtonText: { color: "#fff", fontSize: typography.body, fontWeight: "900", letterSpacing: 0.5 },
+  sosError: { color: colors.coral, fontSize: typography.small, fontWeight: "700", textAlign: "center" },
   ratingBanner: {
     flexDirection: "row",
     alignItems: "center",

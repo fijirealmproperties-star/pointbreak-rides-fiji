@@ -14,7 +14,7 @@ test('native test targets only the requested user token and never falls back to 
       credential: { cert: () => ({}) },
       initializeApp() {},
       messaging: () => ({ send: async (message) => {
-        sent.push(message.token);
+        sent.push(message);
         if (fail) throw new Error('delivery failed');
       } }),
     };
@@ -50,10 +50,20 @@ test('native test targets only the requested user token and never falls back to 
   };
   push.initPush(db);
   Module._load = originalLoad;
-  assert.equal(await push.sendPush(db, 'owner', {}, { fcmToken: 'native-token' }), 1);
-  assert.deepEqual(sent, ['native-token']);
-  assert.equal(await push.sendPush(db, 'other-user', {}, { fcmToken: 'native-token' }), 0);
+  const arrival = {
+    title: 'Your driver has arrived',
+    body: 'Please head outside.',
+    tag: 'ride-ride-1',
+    rideId: 'ride-1',
+    sound: 'default',
+  };
+  assert.equal(await push.sendPush(db, 'owner', arrival, { fcmToken: 'native-token' }), 1);
+  assert.deepEqual(sent.map((message) => message.token), ['native-token']);
+  assert.equal(sent[0].data.rideId, 'ride-1');
+  assert.equal(sent[0].android.notification.sound, 'default');
+  assert.equal(sent[0].apns.payload.aps.sound, 'default');
+  assert.equal(await push.sendPush(db, 'other-user', arrival, { fcmToken: 'native-token' }), 0);
   fail = true;
-  assert.equal(await push.sendPush(db, 'owner', {}, { fcmToken: 'native-token' }), 0);
+  assert.equal(await push.sendPush(db, 'owner', arrival, { fcmToken: 'native-token' }), 0);
   assert.equal(webCalls, 0);
 });

@@ -16,10 +16,10 @@ import { api, getToken, FareEstimate, Place, Ride, parsePath } from "../api";
 import { haversine, requestCurrentLocation } from "../geo";
 import { estimateLocally, estimateCacheKey, getCachedEstimate, setCachedEstimate } from "../fare";
 import { connectSocket, getSocket } from "../socket";
+import { primeAudio } from "../push";
 import MapView, { MapMarker, MapPoint } from "../components/MapView";
 import PlacePicker from "../components/PlacePicker";
 import ScheduleFields, { parseSchedule, toLocalDateStr, toLocalTimeStr } from "../components/ScheduleFields";
-import ThemeStickerStrip from "../components/ThemeStickerStrip";
 import { loadPlaces, PLACES } from "../places";
 
 type Props = {
@@ -231,7 +231,6 @@ export default function RiderHome({ onOpenRide }: Props) {
         lat: d.lat,
         lng: d.lng,
         color: colors.sky,
-        label: "Driver",
       }))
     );
     return () => {
@@ -319,7 +318,6 @@ export default function RiderHome({ onOpenRide }: Props) {
             lat: d.lat,
             lng: d.lng,
             color: colors.sky,
-            label: d.name ? d.name.split(" ")[0] : "Driver",
             icon: d.icon || "🚗",
           }))
       );
@@ -407,6 +405,7 @@ export default function RiderHome({ onOpenRide }: Props) {
 
   async function submitRequest() {
     if (!pickup || !dropoff || reqState !== "idle") return;
+    primeAudio();
     setError("");
     let scheduledIso: string | undefined;
     if (bookLater) {
@@ -559,7 +558,6 @@ export default function RiderHome({ onOpenRide }: Props) {
                 )}
               </TouchableOpacity>
             </View>
-            <ThemeStickerStrip compact />
             {!showRideOptions ? (
               <>
                 {bookedMsg ? <Text style={styles.bookedMsg}>✅ {bookedMsg}</Text> : null}

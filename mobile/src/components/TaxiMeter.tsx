@@ -66,6 +66,11 @@ export default function TaxiMeter({ ride, showWaitingTimer = true }: { ride: Rid
       <Text style={styles.tariff}>
         Fare uses distance travelled and waiting time: FJ$0.14 / 100 m · FJ$0.18 / min waiting
       </Text>
+      <View style={styles.safetyRules} accessibilityLabel="Buckle up. No smoking.">
+        <Text style={styles.safetyRule}>BUCKLE UP</Text>
+        <Text style={styles.safetyRuleSeparator}>·</Text>
+        <Text style={styles.safetyRule}>NO SMOKING</Text>
+      </View>
     </View>
   );
 }
@@ -90,6 +95,9 @@ const styles = StyleSheet.create({
   waitingTime: { color: colors.text, fontSize: typography.heading, fontWeight: "800", marginTop: 3 },
   waitingNote: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 3 },
   tariff: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 12, textAlign: "center" },
+  safetyRules: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 12 },
+  safetyRule: { color: colors.amber, fontSize: typography.small, fontWeight: "900", letterSpacing: 0.6 },
+  safetyRuleSeparator: { color: colors.textMuted, fontSize: typography.small, fontWeight: "900" },
   meterCellValue: { color: colors.text, fontSize: typography.subtitle, fontWeight: "800" },
   meterCellLabel: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 3, textTransform: "uppercase", letterSpacing: 0.4 },
 });

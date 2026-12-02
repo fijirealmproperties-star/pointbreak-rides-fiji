@@ -34,7 +34,7 @@ module.exports = {
   expo: {
     name: "Pointbreak Fiji Rides",
     slug: "pointbreakfijirides",
-    version: "3.7.12",
+    version: "3.8.0",
     orientation: "portrait",
     userInterfaceStyle: "dark",
     scheme: "pointbreak-rides-fiji",
@@ -46,6 +46,7 @@ module.exports = {
       backgroundColor: "#0A1628",
     },
     plugins: [
+      "expo-audio",
       [
         "expo-build-properties",
         {
