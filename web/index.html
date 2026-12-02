@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pointbreak Rides Fiji — Admin</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=app-themes-1">
+  <link rel="stylesheet" href="styles.css?v=admin-ui-2">
 </head>
 <body>
   <main id="website-admin-auth-screen" class="login-screen" hidden>
@@ -58,7 +58,6 @@
     <button class="tab-btn" data-go="bookings" onclick="showTab('bookings')">📅 Bookings &amp; Meter</button>
     <button class="tab-btn" data-go="messaging" onclick="showTab('messaging')">💬 Messaging &amp; Notifications</button>
     <button class="tab-btn" data-go="users" onclick="showTab('users')">👥 Users</button>
-    <button class="tab-btn" data-go="theme" onclick="showTab('theme')">🎨 App Theme</button>
     <button class="tab-btn" data-go="ai" onclick="showTab('ai')">🤖 AI Assistant</button>
   </nav>
 
@@ -256,20 +255,6 @@
     <div class="register-row">
       <input id="ai-input" class="reg-input" style="flex:1" maxlength="600" placeholder="Ask anything about your business…" onkeydown="if(event.key==='Enter')aiAsk()" />
       <button id="ai-send" class="reg-btn" onclick="aiAsk()">Ask</button>
-    </div>
-  </section>
-  <section class="register-section" id="app-theme" data-tab="theme">
-    <div class="section-header">
-      <div>
-        <h2>🎨 App themes</h2>
-        <p class="admin-hint">Choose the seasonal colors and festive accents for the rider and driver apps. Open web apps update live; installed mobile apps apply the full palette when reopened.</p>
-      </div>
-      <span class="register-status" id="app-theme-status" role="status" aria-live="polite"></span>
-    </div>
-    <div id="app-theme-cards" class="app-theme-grid" role="group" aria-label="App theme presets"></div>
-    <div class="app-theme-actions">
-      <span class="admin-hint">This does not change the public website’s design.</span>
-      <button id="app-theme-save" class="reg-btn" type="button" onclick="saveAppTheme()" disabled>Save app theme</button>
     </div>
   </section>
   <section class="register-section website-editor" id="website-editor" data-tab="website">
@@ -545,6 +530,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-  <script src="app.js?v=app-themes-1"></script>
+  <script src="app.js?v=admin-ui-2"></script>
 </body>
 </html>

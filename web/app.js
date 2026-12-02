@@ -7,9 +7,6 @@ let assigningRideId = null;
 let rides = [];
 let drivers = [];
 let liveRiders = [];
-let appThemePresets = [];
-let selectedAppTheme = null;
-let savedAppTheme = null;
 let guestBookings = [];
 let websiteContent = null;
 let websitePosts = [];
@@ -123,7 +120,7 @@ async function init() {
 
 async function startDashboard() {
   if (!socket) connectSocket();
-  await Promise.all([loadInitialData(), loadAppThemeSettings()]);
+  await loadInitialData();
   if (typeof liveMap !== 'undefined' && liveMap) setTimeout(() => liveMap.invalidateSize(), 50);
 }
 
@@ -2387,7 +2384,7 @@ async function deleteWebsiteMedia(id) {
 function showTab(name) {
   const allowedTabs = websiteAdminMode
     ? ['website']
-    : ['live', 'bookings', 'messaging', 'users', 'theme', 'ai'];
+    : ['live', 'bookings', 'messaging', 'users', 'ai'];
   if (!allowedTabs.includes(name)) name = websiteAdminMode ? 'website' : 'live';
   document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('tab-hidden', el.dataset.tab !== name));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.go === name));
@@ -2396,124 +2393,6 @@ function showTab(name) {
 }
 showTab(websiteAdminMode ? 'website' : (location.hash || '').slice(1) || (function () { try { return localStorage.getItem('pb-admin-tab'); } catch (e) { return null; } })() || 'live');
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h) showTab(h); });
-
-async function loadAppThemeSettings() {
-  const status = document.getElementById('app-theme-status');
-  try {
-    const response = await fetch(`${API_URL}/api/admin/app-theme`);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `Could not load app themes (${response.status})`);
-    appThemePresets = Array.isArray(data.themes) ? data.themes : [];
-    savedAppTheme = data.activeTheme;
-    selectedAppTheme = data.activeTheme;
-    renderAppThemeCards();
-    status.textContent = `Current app theme: ${appThemePresets.find((theme) => theme.id === savedAppTheme)?.name || savedAppTheme}`;
-    status.className = 'register-status ok';
-  } catch (error) {
-    status.textContent = error.message || 'Could not load app themes';
-    status.className = 'register-status error';
-  }
-}
-
-function renderAppThemeCards() {
-  const container = document.getElementById('app-theme-cards');
-  const saveButton = document.getElementById('app-theme-save');
-  if (!container || !saveButton) return;
-  container.replaceChildren();
-
-  appThemePresets.forEach((theme) => {
-    if (!theme || typeof theme.id !== 'string' || !theme.colors) return;
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'app-theme-card';
-    card.dataset.themeId = theme.id;
-    card.setAttribute('aria-pressed', String(theme.id === selectedAppTheme));
-    card.addEventListener('click', () => {
-      selectedAppTheme = theme.id;
-      renderAppThemeCards();
-    });
-
-    const preview = document.createElement('span');
-    preview.className = 'app-theme-preview';
-    preview.style.setProperty('--theme-bg', theme.colors.deep);
-    preview.style.setProperty('--theme-card', theme.colors.card);
-    preview.style.setProperty('--theme-accent', theme.colors.ocean);
-    preview.style.setProperty('--theme-highlight', theme.colors.sky);
-    preview.style.setProperty('--theme-text', theme.colors.text);
-    const top = document.createElement('span');
-    top.className = 'app-theme-preview-top';
-    const heading = document.createElement('span');
-    heading.className = 'app-theme-preview-heading';
-    const line = document.createElement('span');
-    line.className = 'app-theme-preview-line';
-    const action = document.createElement('span');
-    action.className = 'app-theme-preview-action';
-    const decoration = document.createElement('span');
-    decoration.className = 'app-theme-preview-decoration';
-    decoration.textContent = theme.decoration || '';
-    preview.append(top, heading, line, action, decoration);
-    if (typeof theme.stickerId === 'string' && /^[A-Za-z0-9_-]+$/.test(theme.stickerId)) {
-      const sticker = document.createElement('img');
-      sticker.className = 'app-theme-preview-sticker';
-      sticker.src = `/theme-stickers/${theme.stickerId}.png`;
-      sticker.alt = theme.greeting || `${theme.name || theme.id} mascot`;
-      sticker.loading = 'lazy';
-      preview.appendChild(sticker);
-    }
-    if (theme.greeting) {
-      const greeting = document.createElement('span');
-      greeting.className = 'app-theme-preview-greeting';
-      greeting.textContent = theme.greeting;
-      preview.appendChild(greeting);
-    }
-
-    const name = document.createElement('strong');
-    name.className = 'app-theme-name';
-    name.textContent = theme.name || theme.id;
-    const description = document.createElement('span');
-    description.className = 'app-theme-description';
-    description.textContent = theme.description || '';
-    const swatches = document.createElement('span');
-    swatches.className = 'app-theme-swatches';
-    [theme.colors.ocean, theme.colors.sky, theme.colors.deep, theme.colors.card].forEach((color) => {
-      const swatch = document.createElement('i');
-      swatch.style.backgroundColor = color;
-      swatches.appendChild(swatch);
-    });
-    card.append(preview, name, description, swatches);
-    container.appendChild(card);
-  });
-
-  saveButton.disabled = !selectedAppTheme || selectedAppTheme === savedAppTheme;
-}
-
-async function saveAppTheme() {
-  const status = document.getElementById('app-theme-status');
-  const button = document.getElementById('app-theme-save');
-  if (!selectedAppTheme || !button || button.disabled) return;
-  button.disabled = true;
-  status.textContent = 'Saving app theme…';
-  status.className = 'register-status';
-  try {
-    const response = await fetch(`${API_URL}/api/admin/app-theme`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ themeId: selectedAppTheme }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `Could not save app theme (${response.status})`);
-    savedAppTheme = data.activeTheme;
-    selectedAppTheme = data.activeTheme;
-    renderAppThemeCards();
-    const active = appThemePresets.find((theme) => theme.id === savedAppTheme);
-    status.textContent = `${active ? active.name : savedAppTheme} saved. Open web apps update live; installed mobile apps apply the full palette when reopened.`;
-    status.className = 'register-status ok';
-  } catch (error) {
-    status.textContent = error.message || 'Could not save app theme';
-    status.className = 'register-status error';
-    renderAppThemeCards();
-  }
-}
 
 // ---- AI assistant ----
 const aiHistory = [];
