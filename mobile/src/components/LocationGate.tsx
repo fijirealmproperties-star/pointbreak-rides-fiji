@@ -86,7 +86,7 @@ export default function LocationGate() {
       <View style={styles.backdrop}>
         <View style={styles.box}>
           <Text style={styles.title}>Turn on your location</Text>
-          <Text style={styles.msg}>Pointbreak needs your location to work. Turn on your phone's location and allow location access for this app or website.</Text>
+          <Text style={styles.msg}>Vitify Rides needs your location to work. Turn on your phone's location and allow location access for this app or website.</Text>
           <TouchableOpacity style={styles.primary} onPress={turnOn} disabled={busy}>
             <Text style={styles.primaryText}>{busy ? "Checking…" : "Check location again"}</Text>
           </TouchableOpacity>

@@ -100,7 +100,7 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
   if (websiteAdminMode) {
     document.body.classList.add('website-admin-mode');
-    document.title = 'Pointbreak Website Admin';
+    document.title = 'Vitify Rides Website Admin';
     document.querySelector('.header-subtitle').textContent = 'Website Editor';
     initializeWebsiteBuilder();
     websiteAdminAuthVisible = !(websiteAdminToken && websiteAdminUsername);
@@ -555,8 +555,8 @@ async function deleteNotice(id) {
 const NOTICE_TEMPLATES = [
   ['Weather warning', 'Heavy rain is expected. Please drive carefully and allow extra time for trips.'],
   ['Busy area', 'High demand right now. Drivers, head to busy areas to pick up more rides.'],
-  ['Special offer', 'Ride with Pointbreak today and enjoy a special offer. Book your next ride now!'],
-  ['Scheduled maintenance', 'Pointbreak will have a short maintenance break tonight. Thank you for your patience.'],
+  ['Special offer', 'Ride with Vitify Rides today and enjoy a special offer. Book your next ride now!'],
+  ['Scheduled maintenance', 'Vitify Rides will have a short maintenance break tonight. Thank you for your patience.'],
 ];
 function noticeCount() {
   const el = document.getElementById('notice-count');

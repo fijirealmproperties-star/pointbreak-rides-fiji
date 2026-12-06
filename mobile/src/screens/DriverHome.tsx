@@ -360,7 +360,7 @@ export default function DriverHome({ onOpenRide }: Props) {
     <View style={styles.screen}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>🚕 Pointbreak Driver</Text>
+          <Text style={styles.headerTitle}>🚕 Vitify Driver</Text>
           <Text style={styles.headerSub}>Fiji is the world</Text>
         </View>
         <View style={styles.headerRight}>

@@ -34,11 +34,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Build web app
+      - name: Build app-only web bundle
         working-directory: mobile
         run: |
           npm ci
-          npm run export
+          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.main='index.capacitor.ts';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');"
+          npm run export:capacitor
 
       - name: Create Android project
         working-directory: mobile
@@ -47,8 +48,8 @@ jobs:
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "fj.pointbreak.rides",
-            "appName": "Pointbreak",
-            "webDir": "dist",
+            "appName": "Vitify Rides",
+            "webDir": "dist-capacitor",
             "backgroundColor": "#0A1628",
             "server": { "androidScheme": "https" }
           }
@@ -95,4 +96,4 @@ jobs:
         run: |
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk pointbreak.apk
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest pointbreak.apk --title "Pointbreak Android app" --notes "Latest Android APK" --latest=false
+          gh release create apk-latest pointbreak.apk --title "Vitify Rides Android app" --notes "Latest Vitify Rides Android APK" --latest=false

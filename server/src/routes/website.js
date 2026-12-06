@@ -1,12 +1,12 @@
 const express = require('express');
-const { DEFAULT_WEBSITE_CONTENT } = require('../website-content');
+const { DEFAULT_WEBSITE_CONTENT, rebrandWebsiteText } = require('../website-content');
 const { getWebsiteHeroImageUrl } = require('../website-cover-presets');
 
 function readContent(db) {
   const row = db.prepare("SELECT value FROM website_settings WHERE key='content'").get();
   if (!row) return DEFAULT_WEBSITE_CONTENT;
   try {
-    return { ...DEFAULT_WEBSITE_CONTENT, ...JSON.parse(row.value) };
+    return rebrandWebsiteText({ ...DEFAULT_WEBSITE_CONTENT, ...JSON.parse(row.value) });
   } catch {
     return DEFAULT_WEBSITE_CONTENT;
   }
@@ -21,7 +21,7 @@ module.exports = (db) => {
       SELECT id, title, summary, body, image_id, image_alt, published_at
       FROM website_posts WHERE published=1
       ORDER BY COALESCE(published_at, updated_at) DESC LIMIT 30
-    `).all().map((post) => ({
+    `).all().map((post) => rebrandWebsiteText({
       ...post,
       imageUrl: post.image_id ? `/api/website/media/${encodeURIComponent(post.image_id)}` : null,
     }));

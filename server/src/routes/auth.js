@@ -166,7 +166,7 @@ module.exports = (db) => {
 
       const ok = await bcrypt.compare(password || '', user.password_hash || '');
       if (!ok) return res.status(401).json({ error: 'Invalid phone or password' });
-      if (user.suspended) return res.status(403).json({ error: 'This account has been suspended. Contact Pointbreak support.' });
+      if (user.suspended) return res.status(403).json({ error: 'This account has been suspended. Contact Vitify Rides support.' });
       if (user.email && !user.email_verified) {
         await issueCode(db, user, user.email, 'verify');
         return res.status(403).json({ error: 'Please verify your email first. We sent you a new code.', code: 'EMAIL_NOT_VERIFIED', phone: user.phone });
@@ -191,7 +191,7 @@ module.exports = (db) => {
       const decoded = verifyRefreshToken(token);
       const user = db.prepare('SELECT * FROM users WHERE id=?').get(decoded.userId);
       if (!user) return res.status(401).json({ error: 'User not found' });
-      if (user.suspended) return res.status(403).json({ error: 'This account has been suspended. Contact Pointbreak support.' });
+      if (user.suspended) return res.status(403).json({ error: 'This account has been suspended. Contact Vitify Rides support.' });
 
       const payload = { id: user.id, name: user.name, phone: user.phone, role: user.role };
       if (user.role === 'driver') {

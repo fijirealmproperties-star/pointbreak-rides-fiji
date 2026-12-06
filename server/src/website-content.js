@@ -4,7 +4,7 @@ const DEFAULT_WEBSITE_CONTENT = {
   heroEmphasis: 'with a little more Fiji in the journey.',
   heroBody: 'A ride experience shaped by the islands we call home. Book a trip, meet your driver and get moving.',
   heroBookLabel: 'Book a ride',
-  heroAboutLabel: 'Meet Pointbreak',
+  heroAboutLabel: 'Meet Vitify',
   heroNote: 'ISLAND SPIRIT, EVERY MILE',
   heroCardKicker: 'THE JOURNEY STARTS HERE',
   heroCardTitle: 'Where to?',
@@ -14,7 +14,7 @@ const DEFAULT_WEBSITE_CONTENT = {
   heroCardFoot: 'Simple booking. A smoother ride.',
   introLabel: 'A BETTER WAY TO GET THERE',
   introText: 'From the first hello to the final stop, make every trip feel a little more like Fiji.',
-  featuresKicker: 'THE POINTBREAK FEELING',
+  featuresKicker: 'THE VITIFY FEELING',
   featuresTitle: 'The ride is part of the destination.',
   featuresLead: 'The details matter. We bring booking, trip updates and driver tools together in one easy-to-use experience.',
   ridesKicker: 'YOUR NEXT RIDE',
@@ -27,11 +27,11 @@ const DEFAULT_WEBSITE_CONTENT = {
   bookingKicker: 'VISITING FIJI?',
   bookingTitle: 'Request transport as a guest.',
   bookingLead: 'Share your trip details and our team will review your request and contact you to confirm availability. This is a request, not a confirmed booking.',
-  bookingNote: "No Pointbreak account is needed. Please allow at least 10 minutes' notice; requests can be made up to 30 days ahead.",
+  bookingNote: "No Vitify Rides account is needed. Please allow at least 10 minutes' notice; requests can be made up to 30 days ahead.",
   bookingFormTitle: 'Tourist transport request',
-  bookingLocationHint: 'Choose from saved Pointbreak locations.',
+  bookingLocationHint: 'Choose from saved Vitify Rides locations.',
   bookingSubmitLabel: 'Send booking request',
-  newsKicker: 'FROM POINTBREAK',
+  newsKicker: 'FROM VITIFY RIDES',
   newsTitle: 'Island updates & stories.',
   features: [
     { number: '01', title: 'A simpler way to ride', body: 'Set your pickup and destination, then request a ride right from the app.' },
@@ -45,7 +45,7 @@ const DEFAULT_WEBSITE_CONTENT = {
   aboutImageId: null,
   aboutImageAlt: '',
   aboutTitle: 'Rooted in Fiji. Ready for the road.',
-  aboutBody: 'Pointbreak Fiji Rides is here to make getting around feel simpler and more connected. We bring riders and drivers together with tools to arrange a trip, follow the ride and keep the journey moving.',
+  aboutBody: 'Vitify Rides is here to make getting around feel simpler and more connected. We bring riders and drivers together with tools to arrange a trip, follow the ride and keep the journey moving.',
   aboutSecondBody: 'Wherever the road takes you, we hope the warmth and welcome of the islands come along for the ride.',
   aboutKicker: 'OUR STORY',
   aboutLink: 'Say bula',
@@ -87,6 +87,24 @@ const { getWebsiteCoverPreset } = require('./website-cover-presets');
 
 function cleanText(value, maxLength) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function rebrandWebsiteText(value, key = '') {
+  if (/(?:email|url|uri|id|scheme|slug|preset|action|type|key)$/i.test(key)) return value;
+  if (typeof value === 'string') {
+    return value
+      .replace(/\bpointbreak\s+(?:fiji\s+rides|rides\s+fiji)\b/gi, (match) =>
+        match === match.toUpperCase() ? 'VITIFY RIDES' : 'Vitify Rides')
+      .replace(/\bpointbreak\b/gi, (match) => match === match.toUpperCase() ? 'VITIFY' : 'Vitify');
+  }
+  if (Array.isArray(value)) return value.map((item) => rebrandWebsiteText(item));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([field, item]) => [
+      field,
+      rebrandWebsiteText(item, field),
+    ]));
+  }
+  return value;
 }
 
 function isSafeWebsiteLink(value) {
@@ -261,4 +279,4 @@ function validateWebsiteContent(input, db) {
   return { content };
 }
 
-module.exports = { DEFAULT_WEBSITE_CONTENT, validateWebsiteContent };
+module.exports = { DEFAULT_WEBSITE_CONTENT, rebrandWebsiteText, validateWebsiteContent };

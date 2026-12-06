@@ -1,7 +1,7 @@
 const WEBSITE_COVER_PRESETS = [
   {
     id: 'classic',
-    name: 'Pointbreak Original',
+    name: 'Vitify Original',
     imageUrl: '/seasonal-covers/pointbreak-original.png',
     heroImageUrl: null,
     websiteThemePreset: 'custom',

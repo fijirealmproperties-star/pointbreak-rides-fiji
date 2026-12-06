@@ -45,7 +45,7 @@ export default function NotificationButton() {
       }
       setMsg("Go to your phone's home screen now. The test will be sent in 5 seconds.");
       await api("/push/test-native", { method: "POST", body: { token: result.token } });
-      setMsg("App test notification sent. Tap it to open Pointbreak.");
+      setMsg("App test notification sent. Tap it to open Vitify Rides.");
     } catch (error) {
       setMsg(error instanceof Error ? error.message : "Could not send the app test notification.");
     } finally {
@@ -58,7 +58,7 @@ export default function NotificationButton() {
     <View style={styles.card}>
       <Text style={styles.title}>🔔 Notifications</Text>
       <Text style={styles.sub}>
-        {on ? (isNativeApp() ? "Permission is allowed. Tap below to connect app notifications." : "Notification permission is allowed.") : state === "denied" ? (isNativeApp() ? "Notifications are blocked. Allow them in your phone settings for Pointbreak." : "Notifications are blocked. Allow them in your browser's site settings for Pointbreak.") : "Turn on to get ride alerts and messages in your phone's notification panel, even when the app is closed."}
+        {on ? (isNativeApp() ? "Permission is allowed. Tap below to connect app notifications." : "Notification permission is allowed.") : state === "denied" ? (isNativeApp() ? "Notifications are blocked. Allow them in your phone settings for Vitify Rides." : "Notifications are blocked. Allow them in your browser's site settings for Vitify Rides.") : "Turn on to get ride alerts and messages in your phone's notification panel, even when the app is closed."}
       </Text>
       <TouchableOpacity style={[styles.btn, on && styles.btnOn]} onPress={turnOn} disabled={busy}>
         <Text style={styles.btnText}>{busy ? "Please wait..." : on ? "Connect notifications again" : "Turn on notifications"}</Text>

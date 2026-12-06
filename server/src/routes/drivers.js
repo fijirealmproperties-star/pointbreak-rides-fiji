@@ -333,16 +333,16 @@ module.exports = (db, matchingEngine) => {
     const text = [
       `Hello,`,
       '',
-      `Here is your Surfs Up Meter receipt from Pointbreak Fiji Rides.`,
+      `Here is your Surfs Up Meter receipt from Vitify Rides.`,
       `Trip: #${id}`,
-      `Driver: ${trip.driver_name || 'Pointbreak driver'}`,
+      `Driver: ${trip.driver_name || 'Vitify driver'}`,
       `Date: ${trip.ended_at || trip.created_at}`,
       `Tariff: ${trip.tariff_type === 'SURFS_UP_night' ? 'Night' : 'Day'}`,
       `Distance: ${Number(trip.trip_distance_km || 0).toFixed(2)} km`,
       `Duration: ${Math.floor(Number(trip.trip_duration_seconds || 0) / 60)} min`,
       `Total fare: FJ$ ${Number(trip.total_fare || 0).toFixed(2)}`,
       '',
-      `Thank you for riding with Pointbreak Fiji Rides.`,
+      `Thank you for riding with Vitify Rides.`,
     ].join('\n');
 
     if (!await sendMail(email, subject, text)) {

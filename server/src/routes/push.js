@@ -38,7 +38,7 @@ module.exports = (db) => {
 
   router.post('/test', requireAuth, async (req, res) => {
     const sent = await sendPush(db, req.user.userId, {
-      title: 'Pointbreak test alert',
+      title: 'Vitify Rides test alert',
       body: 'Notifications are working on this device.',
       tag: 'pb-test',
     });
@@ -55,8 +55,8 @@ module.exports = (db) => {
       if (!isFcmReady()) return res.status(503).json({ error: 'App notifications are not configured on the server.' });
       await new Promise(resolve => setTimeout(resolve, 5000));
       const sent = await sendPush(db, req.user.userId, {
-        title: 'Pointbreak app test',
-        body: 'Tap this notification to open the Pointbreak app.',
+        title: 'Vitify Rides app test',
+        body: 'Tap this notification to open the Vitify Rides app.',
         tag: 'pb-native-test',
       }, { fcmToken: token });
       if (!sent) return res.status(503).json({ error: 'Could not deliver the app test notification. Please try again or contact support.' });
