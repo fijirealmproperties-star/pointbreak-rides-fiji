@@ -32,9 +32,9 @@ if (IS_PROD || IS_PREVIEW_BUILD) {
 
 module.exports = {
   expo: {
-    name: "Pointbreak Fiji Rides",
+    name: "Vitify Rides",
     slug: "pointbreakfijirides",
-    version: "3.8.0",
+    version: "3.8.3",
     orientation: "portrait",
     userInterfaceStyle: "dark",
     scheme: "pointbreak-rides-fiji",
@@ -82,7 +82,7 @@ module.exports = {
       supportsTablet: false,
       infoPlist: {
         NSLocationWhenInUseUsageDescription:
-          "Pointbreak uses your location to set your pickup and show nearby drivers.",
+          "Vitify Rides uses your location to set your pickup and show nearby drivers.",
         NSLocationAlwaysAndWhenInUseUsageDescription:
           "Drivers share their location while online so riders can be matched and follow the trip.",
       },

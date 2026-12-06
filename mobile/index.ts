@@ -13,7 +13,7 @@ function Bootstrap() {
       const appModule = await import("./App");
       if (mounted) setAppComponent(() => appModule.default);
     })().catch((reason) => {
-      console.error("Could not start Pointbreak Fiji Rides.", reason);
+      console.error("Could not start Vitify Rides.", reason);
       if (mounted) setError("Could not start the app. Please reload.");
     });
     return () => {

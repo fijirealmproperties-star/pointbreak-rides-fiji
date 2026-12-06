@@ -104,7 +104,7 @@ async function sendPush(db, userId, payload, options = {}) {
       try {
         await fcm.send({
           token: t.token,
-          notification: { title: String(payload.title || 'Pointbreak'), body: String(payload.body || '') },
+          notification: { title: String(payload.title || 'Vitify Rides'), body: String(payload.body || '') },
           data: { tag: String(payload.tag || ''), rideId: String(payload.rideId || '') },
           android: {
             priority: 'high',

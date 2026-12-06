@@ -34,7 +34,7 @@ async function ensureWatcher(): Promise<void> {
   starting = p
     .addWatcher(
       {
-        backgroundTitle: "Pointbreak is using your location",
+        backgroundTitle: "Vitify Rides is using your location",
         backgroundMessage: "Keeping your position accurate",
         requestPermissions: true,
         stale: false,

@@ -17,11 +17,11 @@ async function register(requestPermission: boolean): Promise<PushResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const p = nativePlugin("PushNotifications");
-    if (!p) return { ok: false, reason: "App notifications are unavailable. Install the latest Pointbreak Android app." };
+    if (!p) return { ok: false, reason: "App notifications are unavailable. Install the latest Vitify Rides Android app." };
     let permission = await p.checkPermissions();
     if (permission.receive !== "granted" && requestPermission) permission = await p.requestPermissions();
     if (permission.receive !== "granted") {
-      return { ok: false, reason: "Allow notifications in Settings > Apps > Pointbreak > Notifications." };
+      return { ok: false, reason: "Allow notifications in Settings > Apps > Vitify Rides > Notifications." };
     }
 
     let resolveToken!: (token: string) => void;

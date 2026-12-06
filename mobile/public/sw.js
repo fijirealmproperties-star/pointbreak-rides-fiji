@@ -1,4 +1,4 @@
-/* Pointbreak Rides Fiji — service worker.
+/* Vitify Rides — service worker.
  * Makes the web app installable and keeps the shell available offline.
  * Never caches API or socket traffic.
  */
@@ -56,15 +56,15 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch (e) {
-    data = { title: "Pointbreak", body: event.data ? event.data.text() : "" };
+    data = { title: "Vitify Rides", body: event.data ? event.data.text() : "" };
   }
   const isRide = !!data.rideId;
   event.waitUntil(
-    self.registration.showNotification(data.title || "Pointbreak Rides Fiji", {
+    self.registration.showNotification(data.title || "Vitify Rides", {
       body: data.body || "",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: data.tag || "pointbreak",
+      tag: data.tag || "vitify",
       renotify: true,
       requireInteraction: isRide,
       vibrate: isRide ? [400, 150, 400, 150, 400, 150, 400] : [200],

@@ -2,7 +2,7 @@ const APP_THEMES = {
   ocean: {
     id: 'ocean',
     name: 'Ocean Classic',
-    description: 'Pointbreak’s deep-ocean blue and bright seafoam accents.',
+    description: 'Vitify Rides’ deep-ocean blue and bright seafoam accents.',
     decoration: '🌊 · ☀️',
     colors: {
       ocean: '#0066CC', sky: '#33AADD', sand: '#F5E6C8', sunset: '#FF6B35',

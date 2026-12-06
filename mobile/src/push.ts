@@ -29,10 +29,10 @@ export async function enablePush(): Promise<{ ok: boolean; reason?: string }> {
   try {
     step = "permission";
     if (Notification.permission === "denied") {
-      return { ok: false, reason: "Notifications are blocked for this website. Open your browser's site settings for Pointbreak and allow notifications, then try again." };
+      return { ok: false, reason: "Notifications are blocked for this website. Open your browser's site settings for Vitify Rides and allow notifications, then try again." };
     }
     const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-    if (perm !== "granted") return { ok: false, reason: "Notifications were not allowed. Check your browser's site settings for Pointbreak, then try again." };
+    if (perm !== "granted") return { ok: false, reason: "Notifications were not allowed. Check your browser's site settings for Vitify Rides, then try again." };
     step = "service worker";
     const reg: ServiceWorkerRegistration = await Promise.race([
       navigator.serviceWorker.ready,

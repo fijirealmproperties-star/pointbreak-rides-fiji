@@ -50,7 +50,7 @@ export default function UpdatePrompt() {
         <View style={styles.backdrop}>
           <View style={styles.box}>
             <Text style={styles.title}>New app version</Text>
-            <Text style={styles.msg}>A new Pointbreak app with accurate background GPS is ready. Tap Download, open the file when it finishes, and choose Install.</Text>
+            <Text style={styles.msg}>A new Vitify Rides app with accurate background GPS is ready. Tap Download, open the file when it finishes, and choose Install.</Text>
             <TouchableOpacity style={styles.primary} onPress={() => { try { localStorage.setItem("pb-apk-prompt", String(Date.now())); } catch {} setApkLater(true); window.location.href = APK_URL; }}>
               <Text style={styles.primaryText}>Download</Text>
             </TouchableOpacity>
@@ -68,7 +68,7 @@ export default function UpdatePrompt() {
       <View style={styles.backdrop}>
         <View style={styles.box}>
           <Text style={styles.title}>Update available</Text>
-          <Text style={styles.msg}>A new version of Pointbreak is ready. Update now to get the latest features and fixes.</Text>
+          <Text style={styles.msg}>A new version of Vitify Rides is ready. Update now to get the latest features and fixes.</Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <TouchableOpacity style={styles.primary} onPress={update} disabled={busy}>
             <Text style={styles.primaryText}>{busy ? "Updating…" : "Update"}</Text>

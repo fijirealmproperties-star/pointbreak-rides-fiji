@@ -672,7 +672,7 @@ export default function RiderHome({ onOpenRide }: Props) {
                     <Text style={styles.rideIcon}>🏄</Text>
                   </View>
                   <View style={styles.rideInfo}>
-                    <Text style={styles.rideName}>Pointbreak Go</Text>
+                    <Text style={styles.rideName}>Vitify Go</Text>
                     <Text style={styles.rideEta}>
                       {estimate ? `${fmtDuration(estimate.duration_min)} · ${fmtKm(estimate.distance_km)}` : "Calculating…"}
                     </Text>
@@ -736,7 +736,7 @@ export default function RiderHome({ onOpenRide }: Props) {
                   onPress={submitRequest}
                 >
                   <Text style={styles.requestBtnText}>
-                    {bookLater ? "Book Pointbreak Go" : "Request Pointbreak Go"}
+                    {bookLater ? "Book Vitify Go" : "Request Vitify Go"}
                   </Text>
                 </TouchableOpacity>
 

@@ -64,7 +64,7 @@ const DEFAULT_SITE_CONTENT = {
   heroEmphasis: "with a little more Fiji in the journey.",
   heroBody: "A ride experience shaped by the islands we call home. Book a trip, meet your driver and get moving.",
   heroBookLabel: "Book a ride",
-  heroAboutLabel: "Meet Pointbreak",
+  heroAboutLabel: "Meet Vitify",
   heroNote: "ISLAND SPIRIT, EVERY MILE",
   heroCardKicker: "THE JOURNEY STARTS HERE",
   heroCardTitle: "Where to?",
@@ -74,7 +74,7 @@ const DEFAULT_SITE_CONTENT = {
   heroCardFoot: "Simple booking. A smoother ride.",
   introLabel: "A BETTER WAY TO GET THERE",
   introText: "From the first hello to the final stop, make every trip feel a little more like Fiji.",
-  featuresKicker: "THE POINTBREAK FEELING",
+  featuresKicker: "THE VITIFY FEELING",
   featuresTitle: "The ride is part of the destination.",
   featuresLead: "The details matter. We bring booking, trip updates and driver tools together in one easy-to-use experience.",
   ridesKicker: "YOUR NEXT RIDE",
@@ -87,11 +87,11 @@ const DEFAULT_SITE_CONTENT = {
   bookingKicker: "VISITING FIJI?",
   bookingTitle: "Request transport as a guest.",
   bookingLead: "Share your trip details and our team will review your request and contact you to confirm availability. This is a request, not a confirmed booking.",
-  bookingNote: "No Pointbreak account is needed. Please allow at least 10 minutes' notice; requests can be made up to 30 days ahead.",
+  bookingNote: "No Vitify Rides account is needed. Please allow at least 10 minutes' notice; requests can be made up to 30 days ahead.",
   bookingFormTitle: "Tourist transport request",
-  bookingLocationHint: "Choose from saved Pointbreak locations.",
+  bookingLocationHint: "Choose from saved Vitify Rides locations.",
   bookingSubmitLabel: "Send booking request",
-  newsKicker: "FROM POINTBREAK",
+  newsKicker: "FROM VITIFY RIDES",
   newsTitle: "Island updates & stories.",
   features: [
     { number: "01", title: "A simpler way to ride", body: "Set your pickup and destination, then request a ride right from the app." },
@@ -106,7 +106,7 @@ const DEFAULT_SITE_CONTENT = {
   aboutImageUrl: null as string | null,
   aboutImageAlt: "",
   aboutTitle: "Rooted in Fiji. Ready for the road.",
-  aboutBody: "Pointbreak Fiji Rides is here to make getting around feel simpler and more connected. We bring riders and drivers together with tools to arrange a trip, follow the ride and keep the journey moving.",
+  aboutBody: "Vitify Rides is here to make getting around feel simpler and more connected. We bring riders and drivers together with tools to arrange a trip, follow the ride and keep the journey moving.",
   aboutSecondBody: "Wherever the road takes you, we hope the warmth and welcome of the islands come along for the ride.",
   aboutKicker: "OUR STORY",
   aboutLink: "Say bula",
@@ -150,11 +150,26 @@ type WebsitePost = {
 };
 
 function normalizeSiteContent(content: Partial<SiteContent>): SiteContent {
+  const rebrand = (value: string) => value
+    .replace(/\bpointbreak\s+(?:fiji\s+rides|rides\s+fiji)\b/gi, (match) =>
+      match === match.toUpperCase() ? "VITIFY RIDES" : "Vitify Rides")
+    .replace(/\bpointbreak\b/gi, (match) => match === match.toUpperCase() ? "VITIFY" : "Vitify");
+  const rebrandContent = <T,>(value: T): T => {
+    if (typeof value === "string") return rebrand(value) as T;
+    if (Array.isArray(value)) return value.map(rebrandContent) as T;
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+        key,
+        /(?:email|url|uri|id|scheme|slug|preset|action|type|key)$/i.test(key) ? item : rebrandContent(item),
+      ])) as T;
+    }
+    return value;
+  };
   return {
     ...DEFAULT_SITE_CONTENT,
-    ...content,
-    features: content.features?.length === 3 ? content.features : DEFAULT_SITE_CONTENT.features,
-    rides: content.rides?.length === 2 ? content.rides : DEFAULT_SITE_CONTENT.rides,
+    ...rebrandContent(content),
+    features: content.features?.length === 3 ? rebrandContent(content.features) : DEFAULT_SITE_CONTENT.features,
+    rides: content.rides?.length === 2 ? rebrandContent(content.rides) : DEFAULT_SITE_CONTENT.rides,
     theme: { ...DEFAULT_SITE_CONTENT.theme, ...content.theme },
     sectionOrder: content.sectionOrder?.length === DEFAULT_SITE_CONTENT.sectionOrder.length
       ? content.sectionOrder
@@ -451,15 +466,15 @@ export default function PublicLanding({ onContinue }: { onContinue: () => void }
       >
       <View style={[styles.header, { maxWidth: 1180, backgroundColor: theme.backgroundColor, borderBottomColor: theme.borderColor }]}>
         <TouchableOpacity style={styles.brand} onPress={() => scroll.current?.scrollTo({ y: 0, animated: true })}>
-          <View style={[styles.brandMark, { backgroundColor: theme.accentColor, borderRadius: theme.borderRadius }]}><Text style={styles.brandMarkText}>P</Text></View>
+          <View style={[styles.brandMark, { backgroundColor: theme.accentColor, borderRadius: theme.borderRadius }]}><Text style={styles.brandMarkText}>V</Text></View>
           <View>
-            <Text style={styles.brandName}>POINTBREAK</Text>
+            <Text style={styles.brandName}>VITIFY</Text>
             <Text style={styles.brandSub}>FIJI RIDES</Text>
           </View>
         </TouchableOpacity>
         {wide ? (
           <View style={[styles.nav, { flexWrap: "wrap", justifyContent: "center" }]}>
-            <TouchableOpacity onPress={() => goTo("features")}><Text style={[styles.navText, { color: theme.textColor }]}>Why Pointbreak</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => goTo("features")}><Text style={[styles.navText, { color: theme.textColor }]}>Why Vitify</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => goTo("shop")}><Text style={[styles.navText, { color: theme.textColor }]}>Ride options</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => goTo("booking")}><Text style={[styles.navText, { color: theme.textColor }]}>Book a ride</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => goTo("about")}><Text style={[styles.navText, { color: theme.textColor }]}>Our story</Text></TouchableOpacity>
@@ -766,7 +781,7 @@ export default function PublicLanding({ onContinue }: { onContinue: () => void }
             {siteContent.aboutImageUrl ? (
               <Image
                 source={{ uri: websiteImageUri(siteContent.aboutImageUrl) }}
-                accessibilityLabel={siteContent.aboutImageAlt || "About Pointbreak Fiji Rides"}
+                accessibilityLabel={siteContent.aboutImageAlt || "About Vitify Rides"}
                 resizeMode="cover"
                 style={styles.aboutArtImage}
               />
@@ -867,13 +882,13 @@ export default function PublicLanding({ onContinue }: { onContinue: () => void }
       <View style={[styles.footer, { backgroundColor: theme.backgroundColor, borderTopColor: theme.borderColor }]}>
         <View style={[styles.footerInner, { maxWidth: 1120 }, wide ? styles.footerInnerWide : null]}>
           <View style={styles.footerBrand}>
-            <View style={styles.brandMarkSmall}><Text style={styles.brandMarkText}>P</Text></View>
+            <View style={styles.brandMarkSmall}><Text style={styles.brandMarkText}>V</Text></View>
             <View>
-              <Text style={styles.footerName}>POINTBREAK FIJI RIDES</Text>
+              <Text style={styles.footerName}>VITIFY RIDES</Text>
               <Text style={styles.footerTagline}>{siteContent.footerTagline}</Text>
             </View>
           </View>
-          <Text style={styles.footerCopy}>© Pointbreak Fiji Rides</Text>
+          <Text style={styles.footerCopy}>© Vitify Rides</Text>
           <TouchableOpacity onPress={() => Linking.openURL(`mailto:${siteContent.contactEmail}`)}>
             <Text style={styles.footerEmail}>{siteContent.contactEmail}</Text>
           </TouchableOpacity>

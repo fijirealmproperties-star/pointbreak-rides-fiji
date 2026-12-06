@@ -1,6 +1,6 @@
-# Pointbreak Rides Fiji — Server
+# Vitify Rides — Server
 
-Backend for the Pointbreak Rides Fiji ride-hailing app. Built with Node.js, Express, sql.js (SQLite in WASM, persisted to a file), Socket.IO for realtime driver/rider matching, JWT auth, and bcryptjs.
+Backend for the Vitify Rides ride-hailing app. Built with Node.js, Express, sql.js (SQLite in WASM, persisted to a file), Socket.IO for realtime driver/rider matching, JWT auth, and bcryptjs.
 
 ## Requirements
 

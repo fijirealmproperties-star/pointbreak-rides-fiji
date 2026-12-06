@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pointbreak Rides Fiji — Admin</title>
+  <title>Vitify Rides — Admin</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="styles.css?v=admin-ui-2">
 </head>
 <body>
   <main id="website-admin-auth-screen" class="login-screen" hidden>
     <section class="login-card">
-      <img class="login-logo" src="pointbreak-logo.png" alt="Pointbreak Fiji Rides">
-      <h1>Pointbreak Website</h1>
+      <img class="login-logo" src="pointbreak-logo.png" alt="Vitify Rides">
+      <h1>Vitify Rides Website</h1>
       <p class="login-subtitle">Sign in to manage the public website</p>
       <form id="website-admin-login" onsubmit="websiteAdminLogin(event)">
         <label class="cms-field">Username<input id="website-admin-username" class="reg-input" autocomplete="username" required></label>
@@ -30,8 +30,8 @@
   </main>
   <main id="admin-login-screen" class="login-screen">
     <form id="admin-auth" class="login-card" onsubmit="adminLogin();return false">
-      <img class="login-logo" src="pointbreak-logo.png" alt="Pointbreak surfer riding a car on a wave">
-      <h1>Pointbreak Fiji Rides</h1>
+      <img class="login-logo" src="pointbreak-logo.png" alt="Vitify Rides island ride logo">
+      <h1>Vitify Rides</h1>
       <p class="login-subtitle">Admin sign in</p>
       <input id="adm-phone" class="reg-input" name="username" type="tel" placeholder="Admin phone" aria-label="Admin phone" autocomplete="username" required>
       <input id="adm-password" class="reg-input" name="password" type="password" placeholder="Admin password" aria-label="Admin password" autocomplete="current-password" required>
@@ -43,7 +43,7 @@
   <div id="admin-dashboard" hidden>
   <header>
     <div class="header-left">
-      <h1>Pointbreak Rides Fiji</h1>
+      <h1>Vitify Rides</h1>
       <span class="header-subtitle">Admin Dashboard</span>
     </div>
     <div class="header-right">
@@ -488,7 +488,7 @@
       <div id="cms-live-preview-window" class="cms-live-preview-window">
         <iframe
           id="cms-live-preview-frame"
-          title="Live preview of the public Pointbreak website"
+          title="Live preview of the public Vitify Rides website"
           src="/?websiteBuilderPreview=1"
           loading="eager"
         ></iframe>

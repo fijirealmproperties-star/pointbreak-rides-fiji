@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Get Pointbreak Fiji Rides</title>
+<title>Get Vitify Rides</title>
 <meta name="theme-color" content="#0A1628" />
-<meta name="description" content="Install Pointbreak Fiji Rides on your phone — free, no app store needed." />
+<meta name="description" content="Install Vitify Rides on your phone — free, no app store needed." />
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="Pointbreak" />
+<meta name="apple-mobile-web-app-title" content="Vitify Rides" />
 <style>
   :root {
     --deep: #0A1628;
@@ -110,8 +110,8 @@
 </head>
 <body>
 <header>
-  <img class="icon" src="/icons/icon-192.png" alt="Pointbreak Fiji Rides" width="96" height="96" />
-  <h1>Pointbreak Fiji Rides</h1>
+  <img class="icon" src="/icons/icon-192.png" alt="Vitify Rides" width="96" height="96" />
+  <h1>Vitify Rides</h1>
   <p class="tag">Fiji rides at your fingertips.<br />Free to install — no app store, no download fees.</p>
 </header>
 
@@ -121,8 +121,8 @@
     <p>Book a ride as a passenger or sign in as a driver. Both open instantly in your browser.</p>
     <a class="btn" href="/">Open passenger app</a>
     <a class="btn secondary" href="/?app=driver">Open driver app</a>
-    <p class="ios">On iPhone, add Pointbreak to your Home Screen to use it like an app. This is not an App Store download.</p>
-    <p class="android">Install Pointbreak on your Home Screen for quick access. It opens like an app and updates automatically.</p>
+    <p class="ios">On iPhone, add Vitify Rides to your Home Screen to use it like an app. This is not an App Store download.</p>
+    <p class="android">Install Vitify Rides on your Home Screen for quick access. It opens like an app and updates automatically.</p>
     <button id="install" class="btn" type="button">Install app</button>
     <p id="installMsg" class="hint" hidden></p>
     <div id="inapp" class="warn" hidden><b>Open in your phone browser first.</b> You are inside another app (Facebook, Messenger, Instagram, etc.), which cannot install apps. Tap <b>&#8942; / Share</b> and choose <b>Open in Chrome</b> (Android) or <b>Open in Safari</b> (iPhone), or <button id="copy" type="button">copy the link</button>.</div>
@@ -143,7 +143,7 @@
         <li>If it is missing, scroll to the bottom of the Share menu, tap <b>Edit Actions</b>, and enable it.</li>
         <li>Tap <b>Add</b>. If shown, leave <b>Open as Web App</b> turned on.</li>
       </ol>
-      <p class="hint">This creates a Pointbreak icon on your Home Screen; it does not install from the App Store.</p>
+      <p class="hint">This creates a Vitify Rides icon on your Home Screen; it does not install from the App Store.</p>
     </div>
     <p class="hint android">Works on Android, iPhone and desktop. Updates itself automatically.</p>
   </section>
@@ -158,7 +158,7 @@
 </main>
 
 <footer>
-  Pointbreak Fiji Rides · Fiji ride-hailing<br />
+  Vitify Rides · Fiji ride-hailing<br />
   Map data © OpenStreetMap contributors
 </footer>
 
@@ -202,7 +202,7 @@
       var ios = document.body.classList.contains("on-ios");
       installMsg.textContent = ios
         ? "Tap Share, then Add to Home Screen."
-        : "Tap the Chrome menu (three dots, top right), then Install app or Add to Home screen. If you only see Add shortcut, wait a few seconds, reload this page and try again. If it is already installed, open Pointbreak from your home screen.";
+        : "Tap the Chrome menu (three dots, top right), then Install app or Add to Home screen. If you only see Add shortcut, wait a few seconds, reload this page and try again. If it is already installed, open Vitify Rides from your home screen.";
       installMsg.hidden = false;
     });
     window.addEventListener("appinstalled", function () {

@@ -1,7 +1,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { requireWebsiteAdmin } = require('../middleware/website-admin-auth');
-const { DEFAULT_WEBSITE_CONTENT, validateWebsiteContent } = require('../website-content');
+const { DEFAULT_WEBSITE_CONTENT, rebrandWebsiteText, validateWebsiteContent } = require('../website-content');
 const {
   getWebsiteCoverPreset,
   getWebsiteCoverPresetsForAdmin,
@@ -42,7 +42,7 @@ function readContent(db) {
   const row = db.prepare("SELECT value FROM website_settings WHERE key='content'").get();
   if (!row) return DEFAULT_WEBSITE_CONTENT;
   try {
-    return { ...DEFAULT_WEBSITE_CONTENT, ...JSON.parse(row.value) };
+    return rebrandWebsiteText({ ...DEFAULT_WEBSITE_CONTENT, ...JSON.parse(row.value) });
   } catch {
     return DEFAULT_WEBSITE_CONTENT;
   }
@@ -53,7 +53,7 @@ function getPost(db, id) {
     SELECT id, title, summary, body, image_id, image_alt, published, published_at, created_at, updated_at
     FROM website_posts WHERE id=?
   `).get(id);
-  return post ? { ...post, published: !!post.published } : null;
+  return post ? rebrandWebsiteText({ ...post, published: !!post.published }) : null;
 }
 
 module.exports = (db, io) => {
@@ -66,7 +66,7 @@ module.exports = (db, io) => {
     const posts = db.prepare(`
       SELECT id, title, summary, body, image_id, image_alt, published, published_at, created_at, updated_at
       FROM website_posts ORDER BY updated_at DESC LIMIT 100
-    `).all().map((post) => ({ ...post, published: !!post.published }));
+    `).all().map((post) => rebrandWebsiteText({ ...post, published: !!post.published }));
     res.json({
       content: { ...content, heroImageUrl: getWebsiteHeroImageUrl(content) },
       posts,

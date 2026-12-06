@@ -1,7 +1,7 @@
 {
   "name": "pointbreak-rides-fiji",
   "version": "1.0.0",
-  "description": "Pointbreak Rides Fiji - ride-hailing backend for Fiji",
+  "description": "Vitify Rides - ride-hailing backend for Fiji",
   "private": true,
   "engines": {
     "node": ">=18"

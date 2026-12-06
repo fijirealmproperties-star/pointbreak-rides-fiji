@@ -1,5 +1,6 @@
 node_modules/
 mobile/dist/
+mobile/dist-capacitor/
 mobile/.expo/
 mobile/.env
 mobile/.env.local

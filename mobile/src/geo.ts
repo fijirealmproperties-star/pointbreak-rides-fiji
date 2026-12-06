@@ -55,7 +55,7 @@ export function skipFrequentStationaryUpdate(
 function browserLocationError(error: GeolocationPositionError): Error {
   if (error.code === error.PERMISSION_DENIED) {
     return new Error(
-      "Location permission is off. In iPhone Settings, allow Location Services for Safari or the Pointbreak Home Screen app, then allow location for this site."
+      "Location permission is off. In iPhone Settings, allow Location Services for Safari or the Vitify Rides Home Screen app, then allow location for this site."
     );
   }
   if (error.code === error.POSITION_UNAVAILABLE) {
@@ -63,7 +63,7 @@ function browserLocationError(error: GeolocationPositionError): Error {
       "iPhone could not determine your location. Turn on Location Services and Precise Location, then try outdoors."
     );
   }
-  return new Error("GPS took too long to respond. Keep Pointbreak open, check Location Services, and try again.");
+  return new Error("GPS took too long to respond. Keep Vitify Rides open, check Location Services, and try again.");
 }
 
 function hasBrowserGeolocation(): boolean {

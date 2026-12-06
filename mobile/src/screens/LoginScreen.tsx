@@ -246,7 +246,7 @@ export default function LoginScreen({ onLogin, onBackToLanding }: Props) {
       >
         {onBackToLanding ? (
           <TouchableOpacity style={styles.backToSite} onPress={onBackToLanding}>
-            <Text style={styles.backToSiteText}>← Back to Pointbreak</Text>
+            <Text style={styles.backToSiteText}>← Back to Vitify Rides</Text>
           </TouchableOpacity>
         ) : null}
         <View style={styles.hero}>
@@ -256,7 +256,7 @@ export default function LoginScreen({ onLogin, onBackToLanding }: Props) {
             <Text style={styles.logo}>{driverApp ? "🚕" : "🏄"}</Text>
           )}
           <Text style={styles.logoWave}>~ · ~ · ~</Text>
-          <Text style={styles.title}>{driverApp ? "Pointbreak Driver" : "Pointbreak Fiji Rides"}</Text>
+          <Text style={styles.title}>{driverApp ? "Vitify Driver" : "Vitify Rides"}</Text>
           <Text style={styles.tagline}>
             {driverApp ? "Driver app · Fiji is the world" : "Fiji rides at your fingertips"}
           </Text>

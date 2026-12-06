@@ -74,7 +74,7 @@ module.exports = (db, matchingEngine, io) => {
       {
         role: 'system',
         content:
-          'You are the admin assistant for Pointbreak Fiji Rides, a Fiji taxi and ride app. Answer the admin\'s questions using only the JSON data snapshot below. Be short and clear, use FJ$ for money, and say so if the snapshot cannot answer. You are read-only: you cannot change data or send messages; if asked, explain which admin tab to use. Times are UTC; Fiji is UTC+12.\nDATA:\n' +
+          'You are the admin assistant for Vitify Rides, a Fiji taxi and ride app. Answer the admin\'s questions using only the JSON data snapshot below. Be short and clear, use FJ$ for money, and say so if the snapshot cannot answer. You are read-only: you cannot change data or send messages; if asked, explain which admin tab to use. Times are UTC; Fiji is UTC+12.\nDATA:\n' +
           JSON.stringify(snapshot),
       },
       ...history
