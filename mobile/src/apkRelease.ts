@@ -51,3 +51,11 @@ export function parseApkRelease(value: unknown): ApkUpdate | null {
 export function isNewerApkUpdate(update: ApkUpdate, installedVersionCode: number): boolean {
   return Number.isSafeInteger(installedVersionCode) && update.versionCode > installedVersionCode;
 }
+
+export function parseInstalledVersionCode(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !/^\d+$/.test(value.trim()))) {
+    return null;
+  }
+  const versionCode = Number(value);
+  return Number.isSafeInteger(versionCode) && versionCode > 0 ? versionCode : null;
+}

@@ -6,12 +6,17 @@ const Module = require("node:module");
 const ts = require("typescript");
 
 function load() {
-  const filename = path.join(__dirname, "../src/apkRelease.ts");
+  return loadModule("apkRelease");
+}
+
+function loadModule(name, dependencies = {}) {
+  const filename = path.join(__dirname, "../src", `${name}.ts`);
   const source = fs.readFileSync(filename, "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const loaded = new Module(filename, module);
   loaded.filename = filename;
   loaded.paths = module.paths;
+  loaded.require = (id) => Object.hasOwn(dependencies, id) ? dependencies[id] : module.require(id);
   loaded._compile(compiled, filename);
   return loaded.exports;
 }
@@ -51,4 +56,70 @@ test("rejects releases without valid version metadata or the trusted APK asset",
   assert.equal(parseApkRelease(release({
     body: "versionName: 3.8.4\nversionCode: 0",
   })), null);
+});
+
+test("parses the installed build code returned by the native Capacitor App plugin", () => {
+  const { parseInstalledVersionCode } = load();
+  assert.equal(parseInstalledVersionCode("30885"), 30885);
+  assert.equal(parseInstalledVersionCode(30885), 30885);
+  assert.equal(parseInstalledVersionCode(undefined), null);
+  assert.equal(parseInstalledVersionCode(""), null);
+  assert.equal(parseInstalledVersionCode("not-a-version"), null);
+  assert.equal(parseInstalledVersionCode("0"), null);
+});
+
+test("checks updates against the installed build reported by Capacitor App", async (t) => {
+  const original = globalThis.Capacitor;
+  let infoCalls = 0;
+  let requestCalls = 0;
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    getPlatform: () => "android",
+    Plugins: {
+      App: { getInfo: async () => { infoCalls++; return { build: "30885" }; } },
+      CapacitorHttp: {
+        get: async () => {
+          requestCalls++;
+          return { status: 200, data: release({ body: "versionName: 3.8.4+82\nversionCode: 30886" }) };
+        },
+      },
+    },
+  };
+  t.after(() => { globalThis.Capacitor = original; });
+
+  const apkRelease = loadModule("apkRelease");
+  const nativeBridge = loadModule("nativeBridge");
+  const apkUpdate = loadModule("apkUpdate", {
+    "./apkRelease": apkRelease,
+    "./nativeBridge": nativeBridge,
+    "./meterActivity": { isMeterActive: () => false },
+  });
+  const update = await apkUpdate.checkForApkUpdate();
+  assert.equal(infoCalls, 1);
+  assert.equal(requestCalls, 1);
+  assert.equal(update.versionCode, 30886);
+});
+
+test("reports an unreadable installed build before making the update request", async (t) => {
+  const original = globalThis.Capacitor;
+  let requestCalls = 0;
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    getPlatform: () => "android",
+    Plugins: {
+      App: { getInfo: async () => ({ build: "" }) },
+      CapacitorHttp: { get: async () => { requestCalls++; return { status: 200, data: release() }; } },
+    },
+  };
+  t.after(() => { globalThis.Capacitor = original; });
+
+  const apkRelease = loadModule("apkRelease");
+  const nativeBridge = loadModule("nativeBridge");
+  const apkUpdate = loadModule("apkUpdate", {
+    "./apkRelease": apkRelease,
+    "./nativeBridge": nativeBridge,
+    "./meterActivity": { isMeterActive: () => false },
+  });
+  await assert.rejects(apkUpdate.checkForApkUpdate(), /Could not read this app's installed version/);
+  assert.equal(requestCalls, 0);
 });

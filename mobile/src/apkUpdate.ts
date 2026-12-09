@@ -1,5 +1,4 @@
-import Constants from "expo-constants";
-import { isNewerApkUpdate, parseApkRelease, type ApkUpdate } from "./apkRelease";
+import { isNewerApkUpdate, parseApkRelease, parseInstalledVersionCode, type ApkUpdate } from "./apkRelease";
 import { isMeterActive } from "./meterActivity";
 import { isAndroidApp, nativePlugin } from "./nativeBridge";
 
@@ -28,6 +27,12 @@ function setAvailableApkUpdate(update: ApkUpdate | null) {
 export async function checkForApkUpdate(): Promise<ApkUpdate | null> {
   if (!isAndroidApp()) throw new Error("APK updates are available only on Android.");
   if (isMeterActive()) throw new Error("Wait until the active meter trip has ended to check for app updates.");
+  const app = nativePlugin("App");
+  if (!app) throw new Error("App version information is unavailable in this app build.");
+  const appInfo = await app.getInfo();
+  const installedVersionCode = parseInstalledVersionCode(appInfo.build);
+  if (!installedVersionCode) throw new Error("Could not read this app's installed version.");
+
   const http = nativePlugin("CapacitorHttp");
   if (!http) throw new Error("App update checking is unavailable in this app build.");
 
@@ -54,11 +59,6 @@ export async function checkForApkUpdate(): Promise<ApkUpdate | null> {
   }
   const latest = parseApkRelease(release);
   if (!latest) throw new Error("The latest APK release is missing version information.");
-
-  const installedVersionCode = Number(Constants.nativeBuildVersion);
-  if (!Number.isSafeInteger(installedVersionCode) || installedVersionCode <= 0) {
-    throw new Error("Could not read this app's installed version.");
-  }
 
   const update = isNewerApkUpdate(latest, installedVersionCode) ? latest : null;
   setAvailableApkUpdate(update);

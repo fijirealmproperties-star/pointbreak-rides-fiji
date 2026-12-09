@@ -37,12 +37,17 @@ export type BrowserPlugin = {
   open(options: { url: string }): Promise<void>;
 };
 
+export type AppPlugin = {
+  getInfo(): Promise<{ build?: string; version?: string }>;
+};
+
 type NativePlugins = {
   PushNotifications: PushPlugin;
   LocalNotifications: LocalNotificationsPlugin;
   BackgroundGeolocation: BackgroundGeolocationPlugin;
   CapacitorHttp: NativeHttpPlugin;
   Browser: BrowserPlugin;
+  App: AppPlugin;
 };
 
 type CapacitorBridge = {
