@@ -1,4 +1,5 @@
 const { verifyAccessToken } = require('../config/jwt');
+const { checkDeviceBinding, requestDeviceId } = require('../device-binding');
 
 const requireAuth = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -6,13 +7,26 @@ const requireAuth = (req, res, next) => {
     return res.status(401).json({ error: 'Authentication required' });
   }
   const token = authHeader.split(' ')[1];
+  let decoded;
   try {
-    const decoded = verifyAccessToken(token);
-    req.user = { userId: decoded.userId, role: decoded.role };
-    next();
+    decoded = verifyAccessToken(token);
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  if (decoded.role === 'rider' || decoded.role === 'driver') {
+    const db = req.app && req.app.locals && req.app.locals.db;
+    if (!db) return res.status(503).json({ error: 'Device verification is unavailable' });
+    const deviceId = requestDeviceId(req);
+    const binding = checkDeviceBinding(db, decoded.userId, deviceId, { allowLegacy: true });
+    if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
+      const error = binding.ok
+        ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.' }
+        : binding;
+      return res.status(403).json({ error: error.error, code: error.code });
+    }
+  }
+  req.user = { userId: decoded.userId, role: decoded.role };
+  next();
 };
 
 const requireRole = (...roles) => (req, res, next) => {

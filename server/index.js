@@ -43,6 +43,7 @@ const db = new SQLiteWrapper(DB_PATH);
   startTripRetentionSweep(db);
 
   const app = express();
+  app.locals.db = db;
   // Behind Caddy: needed so rate limiting sees the real client IP.
   app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : 1);
   app.disable('x-powered-by');

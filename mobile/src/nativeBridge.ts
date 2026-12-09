@@ -37,6 +37,10 @@ export type AppPlugin = {
   getInfo(): Promise<{ build?: string; version?: string }>;
 };
 
+export type DevicePlugin = {
+  getId(): Promise<{ identifier: string }>;
+};
+
 export type FilesystemPlugin = {
   downloadFile(options: { url: string; path: string; directory: "CACHE" }): Promise<{ path: string }>;
   getUri(options: { path: string; directory: "CACHE" }): Promise<{ uri: string }>;
@@ -52,6 +56,7 @@ type NativePlugins = {
   BackgroundGeolocation: BackgroundGeolocationPlugin;
   CapacitorHttp: NativeHttpPlugin;
   App: AppPlugin;
+  Device: DevicePlugin;
   Filesystem: FilesystemPlugin;
   FileOpener: FileOpenerPlugin;
 };

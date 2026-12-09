@@ -97,6 +97,7 @@ async function createApp(t) {
   `).run('ride-finished', 'rider-user', 'driver-1', 'Suva', 'Nadi', -18.14, 178.44, -17.78, 177.45, 50, 'FJD', 'completed', 180, 240);
 
   const app = express();
+  app.locals.db = db;
   app.use(express.json());
   app.use('/api/rides', createRideRouter(db, {}, {}));
   app.use('/api/drivers', createDriverRouter(db, {}));

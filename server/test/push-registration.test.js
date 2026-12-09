@@ -5,6 +5,7 @@ const { generateTokens } = require('../src/config/jwt');
 
 test('rejects native registration when Firebase is not configured', async (t) => {
   const app = express();
+  app.locals.db = { prepare: () => ({ get: () => undefined }) };
   app.use(express.json());
   app.use('/push', require('../src/routes/push')({ prepare() { throw new Error('must not save token'); } }));
   const server = await new Promise(resolve => {

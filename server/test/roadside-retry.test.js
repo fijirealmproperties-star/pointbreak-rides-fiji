@@ -36,6 +36,7 @@ test('retrying a finished meter trip does not create another history entry', asy
   db.prepare("INSERT INTO roadside_trips (id, driver_id, tariff_type, total_fare, status) VALUES (?,?,?,?,?)")
     .run(42, 'driver', 'VITI_LEVU_day', 0, 'running');
   const app = express();
+  app.locals.db = db;
   app.use(express.json());
   app.use('/drivers', require('../src/routes/drivers')(db, {
     unregisterDriverById() {},

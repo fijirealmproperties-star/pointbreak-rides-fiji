@@ -41,6 +41,7 @@ async function createApp(t) {
   };
   initSchema(db);
   const app = express();
+  app.locals.db = db;
   app.use(express.json());
   app.use('/api/app-theme', require('../src/routes/app-theme')(db));
   const themeEvents = [];

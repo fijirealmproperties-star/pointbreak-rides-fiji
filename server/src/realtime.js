@@ -1,6 +1,7 @@
 const { verifyAccessToken } = require('./config/jwt');
 const { loadRide } = require('./rides/ride-utils');
 const { haversine, meterFareFor } = require('./rides/fare');
+const { checkDeviceBinding } = require('./device-binding');
 
 const idOf = (data) => data && (data.ride_id || data.rideId);
 
@@ -29,6 +30,16 @@ function setupSocket(io, matchingEngine, db) {
         const decoded = verifyAccessToken(token);
         const user = db.prepare('SELECT * FROM users WHERE id=?').get(decoded.userId);
         if (!user) return socket.emit('identified', { ok: false, error: 'User not found' });
+        if (user.role === 'rider' || user.role === 'driver') {
+          const deviceId = data && data.deviceId;
+          const binding = checkDeviceBinding(db, user.id, deviceId, { allowLegacy: true });
+          if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
+            const error = binding.ok
+              ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.' }
+              : binding;
+            return socket.emit('identified', { ok: false, error: error.error, code: error.code });
+          }
+        }
 
         socket.userId = user.id;
         socket.role = user.role;
