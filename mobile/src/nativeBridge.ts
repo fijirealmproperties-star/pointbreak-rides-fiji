@@ -24,14 +24,30 @@ export type BackgroundGeolocationPlugin = {
   removeWatcher(options: { id: string }): Promise<void>;
 };
 
+export type NativeHttpPlugin = {
+  get(options: {
+    url: string;
+    headers?: Record<string, string>;
+    connectTimeout?: number;
+    readTimeout?: number;
+  }): Promise<{ data: unknown; status: number }>;
+};
+
+export type BrowserPlugin = {
+  open(options: { url: string }): Promise<void>;
+};
+
 type NativePlugins = {
   PushNotifications: PushPlugin;
   LocalNotifications: LocalNotificationsPlugin;
   BackgroundGeolocation: BackgroundGeolocationPlugin;
+  CapacitorHttp: NativeHttpPlugin;
+  Browser: BrowserPlugin;
 };
 
 type CapacitorBridge = {
   isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
   Plugins?: Partial<NativePlugins>;
 };
 
@@ -41,6 +57,11 @@ function bridge(): CapacitorBridge | undefined {
 
 export function isNativeApp(): boolean {
   return bridge()?.isNativePlatform?.() === true;
+}
+
+export function isAndroidApp(): boolean {
+  const cap = bridge();
+  return cap?.isNativePlatform?.() === true && cap.getPlatform?.() === "android";
 }
 
 export function nativePlugin<K extends keyof NativePlugins>(name: K): NativePlugins[K] | null {
