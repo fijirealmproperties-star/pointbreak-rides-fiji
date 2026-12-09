@@ -33,12 +33,17 @@ export type NativeHttpPlugin = {
   }): Promise<{ data: unknown; status: number }>;
 };
 
-export type BrowserPlugin = {
-  open(options: { url: string }): Promise<void>;
-};
-
 export type AppPlugin = {
   getInfo(): Promise<{ build?: string; version?: string }>;
+};
+
+export type FilesystemPlugin = {
+  downloadFile(options: { url: string; path: string; directory: "CACHE" }): Promise<{ path: string }>;
+  getUri(options: { path: string; directory: "CACHE" }): Promise<{ uri: string }>;
+};
+
+export type FileOpenerPlugin = {
+  open(options: { filePath: string; contentType: string; openWithDefault: boolean }): Promise<void>;
 };
 
 type NativePlugins = {
@@ -46,8 +51,9 @@ type NativePlugins = {
   LocalNotifications: LocalNotificationsPlugin;
   BackgroundGeolocation: BackgroundGeolocationPlugin;
   CapacitorHttp: NativeHttpPlugin;
-  Browser: BrowserPlugin;
   App: AppPlugin;
+  Filesystem: FilesystemPlugin;
+  FileOpener: FileOpenerPlugin;
 };
 
 type CapacitorBridge = {
