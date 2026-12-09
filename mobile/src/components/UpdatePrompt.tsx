@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Modal, View, Text, TouchableOpacity, StyleSheet, Platform } from "react-native";
 import { colors, typography } from "../theme";
 import { applyUpdate, useUpdateAvailable } from "../updateState";
-import { checkForApkUpdate, getAvailableApkUpdate, openApkDownload, subscribeApkUpdate, type ApkUpdate } from "../apkUpdate";
+import { checkForApkUpdate, getAvailableApkUpdate, installApkUpdate, subscribeApkUpdate, type ApkUpdate } from "../apkUpdate";
 import { isAndroidApp } from "../nativeBridge";
 import { isMeterActive, subscribeMeterActivity } from "../meterActivity";
 
@@ -92,17 +92,21 @@ export default function UpdatePrompt() {
         <View style={styles.backdrop}>
           <View style={styles.box}>
             <Text style={styles.title}>New app version</Text>
-            <Text style={styles.msg}>A new Vitify Rides app with accurate background GPS is ready. Tap Download, open the file when it finishes, and choose Install.</Text>
+            <Text style={styles.msg}>A new Vitify Rides app with accurate background GPS is ready. Tap Install update, then confirm Install in Android.</Text>
             <TouchableOpacity style={styles.primary} onPress={async () => {
+              setBusy(true);
+              setError("");
               try {
-                await openApkDownload(apkUpdate?.downloadUrl || APK_URL);
+                await installApkUpdate(apkUpdate?.downloadUrl || APK_URL);
                 localStorage.setItem("pb-apk-prompt", String(Date.now()));
                 setApkLater(true);
               } catch (reason) {
-                setError(reason instanceof Error ? reason.message : "Could not open the APK download.");
+                setError(reason instanceof Error ? reason.message : "Could not start the Android installer.");
+              } finally {
+                setBusy(false);
               }
-            }}>
-              <Text style={styles.primaryText}>Download</Text>
+            }} disabled={busy}>
+              <Text style={styles.primaryText}>{busy ? "Downloading…" : "Install update"}</Text>
             </TouchableOpacity>
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <TouchableOpacity style={styles.later} onPress={() => { try { localStorage.setItem("pb-apk-prompt", String(Date.now())); } catch {} setApkLater(true); }}>
@@ -121,22 +125,22 @@ export default function UpdatePrompt() {
           <View style={styles.box}>
             <Text style={styles.title}>Update available</Text>
             <Text style={styles.msg}>
-              Vitify Rides {apkUpdate.versionName} is ready. Download the APK, open it, and confirm Install. Because older APKs use temporary signing keys, Android may require uninstalling the current app first; that can remove local app data.
+              Vitify Rides {apkUpdate.versionName} is ready. Tap Install update to download the APK and open Android&apos;s installer. Confirm Install there to finish. If Android reports a signature conflict, this older app copy may need a one-time reinstall before updates can apply.
             </Text>
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <TouchableOpacity style={styles.primary} onPress={async () => {
               setBusy(true);
               setError("");
               try {
-                await openApkDownload(apkUpdate.downloadUrl);
+                await installApkUpdate(apkUpdate.downloadUrl);
                 setSnoozeUntil(Date.now() + 24 * 60 * 60 * 1000);
               } catch (reason) {
-                setError(reason instanceof Error ? reason.message : "Could not open the APK download.");
+                setError(reason instanceof Error ? reason.message : "Could not start the Android installer.");
               } finally {
                 setBusy(false);
               }
             }} disabled={busy}>
-              <Text style={styles.primaryText}>{busy ? "Opening…" : "Download update"}</Text>
+              <Text style={styles.primaryText}>{busy ? "Downloading…" : "Install update"}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.later} onPress={() => setSnoozeUntil(Date.now() + 24 * 60 * 60 * 1000)} disabled={busy}>
               <Text style={styles.laterText}>Later</Text>

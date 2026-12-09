@@ -123,3 +123,49 @@ test("reports an unreadable installed build before making the update request", a
   await assert.rejects(apkUpdate.checkForApkUpdate(), /Could not read this app's installed version/);
   assert.equal(requestCalls, 0);
 });
+
+test("downloads the APK and opens Android's package installer", async () => {
+  const calls = [];
+  const apkUpdate = loadModule("apkUpdate", {
+    "./apkRelease": loadModule("apkRelease"),
+    "./nativeBridge": {
+      isAndroidApp: () => true,
+      nativePlugin: (name) => ({
+        Filesystem: {
+          downloadFile: async (options) => { calls.push(["download", options]); return { path: options.path }; },
+          getUri: async (options) => { calls.push(["uri", options]); return { uri: "file:///cache/pointbreak-update.apk" }; },
+        },
+        FileOpener: { open: async (options) => { calls.push(["open", options]); } },
+      })[name] ?? null,
+    },
+    "./meterActivity": { isMeterActive: () => false },
+  });
+
+  await apkUpdate.installApkUpdate("https://example.test/pointbreak.apk");
+  assert.deepEqual(calls, [
+    ["download", { url: "https://example.test/pointbreak.apk", path: "pointbreak-update.apk", directory: "CACHE" }],
+    ["uri", { path: "pointbreak-update.apk", directory: "CACHE" }],
+    ["open", {
+      filePath: "file:///cache/pointbreak-update.apk",
+      contentType: "application/vnd.android.package-archive",
+      openWithDefault: true,
+    }],
+  ]);
+});
+
+test("does not start an APK install during an active meter trip", async () => {
+  let downloadCalls = 0;
+  const apkUpdate = loadModule("apkUpdate", {
+    "./apkRelease": loadModule("apkRelease"),
+    "./nativeBridge": {
+      isAndroidApp: () => true,
+      nativePlugin: () => ({
+        downloadFile: async () => { downloadCalls++; },
+      }),
+    },
+    "./meterActivity": { isMeterActive: () => true },
+  });
+
+  await assert.rejects(apkUpdate.installApkUpdate("https://example.test/pointbreak.apk"), /active meter trip/);
+  assert.equal(downloadCalls, 0);
+});

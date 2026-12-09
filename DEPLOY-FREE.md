@@ -823,9 +823,12 @@ signing key; EAS keeps that key for you.
 The repository's GitHub Actions workflow is separate from EAS. A change to
 `mobile/**` merged into `main` builds and publishes the latest APK at the
 `apk-latest` GitHub release. The app checks that release on launch and when it
-returns to the foreground, then prompts the user to download and confirm
-installation. It also offers a manual check in Profile. Android does not allow
-the app to install an APK silently.
+returns to the foreground, then prompts the user to install an update. Tapping
+**Install update** downloads the APK in-app and opens Android's installer; the
+user confirms the installation there. The Profile update button checks for a
+new release and starts the same download-and-install flow. Android does not
+allow the app to install an APK silently, and may ask the user to allow installs
+from Vitify Rides in Android settings.
 
 GitHub Actions now signs releases with a persistent key stored in repository
 Actions secrets. The old APKs were signed with temporary debug keys, so this

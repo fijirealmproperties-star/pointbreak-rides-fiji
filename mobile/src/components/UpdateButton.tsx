@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors, typography } from "../theme";
 import { applyUpdate, useUpdateAvailable } from "../updateState";
-import { checkForApkUpdate, getAvailableApkUpdate, subscribeApkUpdate, type ApkUpdate } from "../apkUpdate";
+import { checkForApkUpdate, getAvailableApkUpdate, installApkUpdate, subscribeApkUpdate, type ApkUpdate } from "../apkUpdate";
 import { isAndroidApp } from "../nativeBridge";
 
 // Shows an Android release checker or the web app's update action in Profile.
@@ -25,17 +25,23 @@ export default function UpdateButton() {
           setError("");
           setStatus("");
           try {
-            const update = await checkForApkUpdate();
-            setStatus(update ? `Version ${update.versionName} is available.` : "You have the latest version.");
+            const update = apkUpdate ?? await checkForApkUpdate();
+            if (!update) {
+              setStatus("You have the latest version.");
+              return;
+            }
+            setStatus(`Downloading version ${update.versionName}…`);
+            await installApkUpdate(update.downloadUrl);
+            setStatus("Android's installer is open. Confirm Install to finish updating.");
           } catch (reason) {
-            setError(reason instanceof Error ? reason.message : "Could not check for app updates.");
+            setError(reason instanceof Error ? reason.message : "Could not check or install the app update.");
           } finally {
             setBusy(false);
           }
         }} disabled={busy}>
-          <Text style={styles.text}>{busy ? "Checking…" : "Check for app updates"}</Text>
+          <Text style={styles.text}>{busy ? "Updating…" : apkUpdate ? "Update app" : "Check for app updates"}</Text>
         </TouchableOpacity>
-        {status ? <Text style={styles.note}>{apkUpdate ? "An update prompt is ready. " : ""}{status}</Text> : null}
+        {status ? <Text style={styles.note}>{status}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
     );

@@ -65,15 +65,21 @@ export async function checkForApkUpdate(): Promise<ApkUpdate | null> {
   return update;
 }
 
-export async function openApkDownload(url: string): Promise<void> {
-  const browser = nativePlugin("Browser");
-  if (browser) {
-    await browser.open({ url });
-    return;
-  }
-  if (typeof window !== "undefined") {
-    window.location.href = url;
-    return;
-  }
-  throw new Error("Could not open the APK download.");
+export async function installApkUpdate(url: string): Promise<void> {
+  if (!isAndroidApp()) throw new Error("APK updates are available only on Android.");
+  if (isMeterActive()) throw new Error("Wait until the active meter trip has ended to install an app update.");
+
+  const filesystem = nativePlugin("Filesystem");
+  if (!filesystem) throw new Error("App update downloads are unavailable in this app build.");
+  const fileOpener = nativePlugin("FileOpener");
+  if (!fileOpener) throw new Error("The Android installer could not be opened in this app build.");
+
+  const path = "pointbreak-update.apk";
+  await filesystem.downloadFile({ url, path, directory: "CACHE" });
+  const { uri } = await filesystem.getUri({ path, directory: "CACHE" });
+  await fileOpener.open({
+    filePath: uri,
+    contentType: "application/vnd.android.package-archive",
+    openWithDefault: true,
+  });
 }
