@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
   off: { opacity: 0.4 },
   btnText: { fontSize: 17, fontWeight: "bold", color: "#000" },
   totalCard: { backgroundColor: "#0f3d2a", padding: 16, borderRadius: 12, alignItems: "center", marginTop: 14 },
-  totalVal: { fontSize: 30, fontWeight: "bold", color: "#22CC66", marginTop: 4 },
+  totalVal: { fontSize: 30, fontWeight: "bold", color: colors.green, marginTop: 4 },
   receiptInput: { alignSelf: "stretch", backgroundColor: "#2a2a2a", borderRadius: 8, color: "#fff", paddingHorizontal: 12, paddingVertical: 11, marginTop: 14 },
   receipt: { backgroundColor: "#03dac6", alignSelf: "stretch" },
   receiptStatus: { color: "#cfd8dc", textAlign: "center", marginTop: 10, fontSize: 12 },

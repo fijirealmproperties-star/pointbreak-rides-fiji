@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   View,
   Text,
+  Image as RNImage,
   TextInput,
   StyleSheet,
   TouchableOpacity,
@@ -251,7 +252,14 @@ export default function LoginScreen({ onLogin, onBackToLanding }: Props) {
         ) : null}
         <View style={styles.hero}>
           {Platform.OS === "web" ? (
-            <View style={styles.webLogo}><Text style={styles.webLogoText}>P</Text></View>
+            <View style={styles.webLogo}>
+              <RNImage
+                source={require("../../assets/vitify-rides-mark.png")}
+                style={styles.webLogoImage}
+                resizeMode="contain"
+                accessibilityLabel="Vitify Rides logo"
+              />
+            </View>
           ) : (
             <Text style={styles.logo}>{driverApp ? "🚕" : "🏄"}</Text>
           )}
@@ -495,15 +503,15 @@ const styles = StyleSheet.create({
   backToSiteText: { color: screenColors.sky, fontSize: typography.small, fontWeight: "700" },
   hero: { alignItems: "center", marginBottom: 28 },
   logo: { fontSize: 56 },
-  webLogo: { width: 58, height: 58, borderRadius: 29, backgroundColor: screenColors.ocean, alignItems: "center", justifyContent: "center", marginBottom: 5 },
-  webLogoText: { color: "#FFF9EC", fontSize: 31, fontWeight: "900", fontStyle: "italic" },
+  webLogo: { width: 58, height: 58, borderRadius: 29, backgroundColor: "#FFF9EC", alignItems: "center", justifyContent: "center", marginBottom: 5, overflow: "hidden" },
+  webLogoImage: { width: 54, height: 40 },
   logoWave: { color: screenColors.ocean, fontSize: 14, letterSpacing: 3, marginTop: -4, marginBottom: 6 },
   title: {
     color: screenColors.sand,
     fontSize: 30,
     fontWeight: "800",
     letterSpacing: 0.5,
-    textShadowColor: "#0066CC",
+    textShadowColor: "#2E7D73",
     textShadowRadius: 12,
   },
   tagline: { color: screenColors.text, fontSize: typography.subtitle, fontWeight: "600", marginTop: 6 },
@@ -529,7 +537,7 @@ const styles = StyleSheet.create({
   tabTextActive: { color: "#FFF9EC" },
   driverBadge: {
     alignSelf: "center",
-    backgroundColor: "rgba(0,102,204,0.15)",
+    backgroundColor: "rgba(46,125,115,0.15)",
     borderWidth: 1,
     borderColor: screenColors.ocean,
     borderRadius: 20,
@@ -552,7 +560,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 12,
   },
-  roleChipActive: { borderColor: screenColors.ocean, backgroundColor: "rgba(0,102,204,0.15)" },
+  roleChipActive: { borderColor: screenColors.ocean, backgroundColor: "rgba(46,125,115,0.15)" },
   roleIcon: { fontSize: 18 },
   roleText: { color: screenColors.textMuted, fontWeight: "600" },
   roleTextActive: { color: screenColors.text },

@@ -45,7 +45,7 @@ export const TILE_URL_TEMPLATE =
 export const TILE_ATTRIBUTION =
   process.env.EXPO_PUBLIC_TILE_ATTRIBUTION ||
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-export const ROUTE_COLOR = "#4285F4";
+export const ROUTE_COLOR = "#78B5A7";
 export const ROUTE_CASING = "#FFFFFF";
 export const ROUTE_SHADOW = "rgba(0,0,0,0.25)";
 
@@ -87,7 +87,7 @@ export function escapeHtml(s: unknown): string {
 const EMOJI_STYLE =
   "font-size:28px;line-height:32px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))";
 const LABEL_STYLE =
-  "margin-top:2px;background:#0A1628;color:#F7F9FC;font-size:10px;font-weight:600;padding:2px 6px;border-radius:6px;border:1px solid #2A3B4D;white-space:nowrap";
+  "margin-top:2px;background:#111C2B;color:#FFF9EF;font-size:10px;font-weight:600;padding:2px 6px;border-radius:6px;border:1px solid #40515A;white-space:nowrap";
 
 export const VEHICLE_ICONS = ["🚗", "🚕", "🚙", "🛻", "🚐", "🚌", "🚘"];
 
