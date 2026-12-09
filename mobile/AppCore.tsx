@@ -1,4 +1,5 @@
 import { type ComponentType, useEffect, useState } from "react";
+import Constants from "expo-constants";
 import {
   View,
   Text,
@@ -10,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, typography } from "./src/theme";
+import { nativePlugin } from "./src/nativeBridge";
 import {
   getUser,
   clearAuth,
@@ -73,6 +75,22 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void })
   const insets = useSafeAreaInsets();
   const roleLabel = user.role === "driver" ? "Driver" : "Rider";
   const dp = user.driverProfile;
+  const [appVersion, setAppVersion] = useState(Constants.expoConfig?.version ?? "Unknown");
+
+  useEffect(() => {
+    const app = nativePlugin("App");
+    if (!app) return;
+    let active = true;
+    app.getInfo().then(({ version }) => {
+      if (active && version) setAppVersion(version);
+    }).catch((error) => {
+      console.warn("Could not read the installed app version.", error);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.deep }}
@@ -141,7 +159,7 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void })
       <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
         <Text style={styles.logoutText}>Logout</Text>
       </TouchableOpacity>
-      <Text style={styles.surfTag}>Version 3.7.12</Text>
+      <Text style={styles.surfTag}>Version {appVersion}</Text>
     </ScrollView>
   );
 }
