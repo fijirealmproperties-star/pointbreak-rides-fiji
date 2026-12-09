@@ -69,6 +69,8 @@ test('driver weekly income includes recent rides and meter trips and resets afte
     },
   };
   const app = express();
+  sqlite.run('CREATE TABLE account_devices (user_id TEXT PRIMARY KEY, device_id TEXT NOT NULL)');
+  app.locals.db = db;
   app.use('/api/drivers', createDriverRouter(db, {}));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));

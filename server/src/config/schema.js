@@ -241,6 +241,11 @@ CREATE TABLE IF NOT EXISTS user_documents (
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_user_documents_user ON user_documents(user_id);
+CREATE TABLE IF NOT EXISTS account_devices (
+  user_id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  bound_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 }
 

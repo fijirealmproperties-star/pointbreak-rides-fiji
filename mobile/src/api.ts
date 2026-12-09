@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL as CONFIGURED_API_URL } from "./config";
+import { getDeviceId } from "./deviceIdentity";
 
 // Backend URL resolution lives in ./config (env-driven for store builds).
 export const DEFAULT_API_URL = CONFIGURED_API_URL;
@@ -177,13 +178,14 @@ export async function refreshAccessToken(): Promise<string | null> {
     try {
       const refreshToken = await getRefreshToken();
       if (!refreshToken) return null;
+      const deviceId = await getDeviceId();
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 10000);
       let res: Response;
       try {
         res = await fetch(`${API_URL}/api/auth/refresh`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-Device-ID": deviceId },
           body: JSON.stringify({ refreshToken }),
           signal: ctrl.signal,
         });
@@ -216,7 +218,8 @@ async function rawFetch(
   path: string,
   opts: { method?: string; body?: any; signal?: AbortSignal; token?: string | null; timeoutMs?: number }
 ): Promise<Response> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const deviceId = await getDeviceId();
+  const headers: Record<string, string> = { "Content-Type": "application/json", "X-Device-ID": deviceId };
   if (opts.token) headers["Authorization"] = `Bearer ${opts.token}`;
 
   // Guarantee requests settle: always apply an abort timeout, and honour any
@@ -279,6 +282,9 @@ export async function api<T = any>(
     }
   }
   if (!res.ok) {
+    if (data.code === "ACCOUNT_DEVICE_BOUND" && !path.startsWith("/auth/") && onUnauthorized) {
+      onUnauthorized();
+    }
     const err: any = new Error(data.error || `Request failed (${res.status})`);
     err.code = data.code;
     err.fee = data.fee;

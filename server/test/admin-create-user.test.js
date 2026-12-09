@@ -5,6 +5,7 @@ const initSqlJs = require('sql.js');
 const bcrypt = require('bcryptjs');
 const { initSchema } = require('../src/config/schema');
 const { generateTokens } = require('../src/config/jwt');
+const { setupSocket } = require('../src/realtime');
 
 test('admin can create a rider who can log in with phone and password', async (t) => {
   const SQL = await initSqlJs();
@@ -35,9 +36,12 @@ test('admin can create a rider who can log in with phone and password', async (t
   };
   initSchema(db);
   const app = express();
+  app.locals.db = db;
   app.use(express.json());
   app.use('/api/admin', require('../src/routes/admin')(db, {}));
   app.use('/api/auth', require('../src/routes/auth')(db));
+  const { requireAuth } = require('../src/middleware/auth');
+  app.get('/api/private', requireAuth, (req, res) => res.json({ role: req.user.role }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
@@ -45,11 +49,21 @@ test('admin can create a rider who can log in with phone and password', async (t
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const admin = generateTokens('admin-id', 'admin').accessToken;
   const rider = generateTokens('rider-id', 'rider').accessToken;
-  async function post(path, body, token) {
+  async function post(path, body, token, deviceId) {
     const response = await fetch(base + path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(deviceId ? { 'X-Device-ID': deviceId } : {}),
+      },
       body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  }
+  async function get(path, token, deviceId) {
+    const response = await fetch(base + path, {
+      headers: { Authorization: `Bearer ${token}`, ...(deviceId ? { 'X-Device-ID': deviceId } : {}) },
     });
     return { status: response.status, body: await response.json() };
   }
@@ -67,8 +81,53 @@ test('admin can create a rider who can log in with phone and password', async (t
   assert.equal(saved.email, null);
   assert.equal((await post('/admin/users', input, admin)).status, 409);
   assert.equal((await post('/auth/login', { phone: saved.phone, password: 'wrong' })).status, 401);
-  const login = await post('/auth/login', { phone: saved.phone, password: input.password });
+  const deviceA = 'native:device-one-1234';
+  const deviceB = 'native:device-two-5678';
+  const login = await post('/auth/login', { phone: saved.phone, password: input.password }, undefined, deviceA);
   assert.equal(login.status, 200);
   assert.equal(login.body.user.id, saved.id);
   assert.equal(login.body.user.role, 'rider');
+  assert.equal((await post('/auth/login', { phone: saved.phone, password: input.password }, undefined, deviceA)).status, 200);
+
+  const otherDeviceLogin = await post('/auth/login', { phone: saved.phone, password: input.password }, undefined, deviceB);
+  assert.equal(otherDeviceLogin.status, 409);
+  assert.equal(otherDeviceLogin.body.code, 'ACCOUNT_DEVICE_BOUND');
+
+  assert.equal((await get('/private', login.body.accessToken, deviceA)).status, 200);
+  const otherDeviceRequest = await get('/private', login.body.accessToken, deviceB);
+  assert.equal(otherDeviceRequest.status, 403);
+  assert.equal(otherDeviceRequest.body.code, 'ACCOUNT_DEVICE_BOUND');
+  assert.equal((await get('/private', login.body.accessToken)).status, 403);
+
+  const refreshed = await post('/auth/refresh', { refreshToken: login.body.refreshToken }, undefined, deviceA);
+  assert.equal(refreshed.status, 200);
+  const wrongDeviceRefresh = await post('/auth/refresh', { refreshToken: login.body.refreshToken }, undefined, deviceB);
+  assert.equal(wrongDeviceRefresh.status, 409);
+  assert.equal(wrongDeviceRefresh.body.code, 'ACCOUNT_DEVICE_BOUND');
+
+  let onConnection;
+  const io = { on: (event, callback) => { if (event === 'connection') onConnection = callback; } };
+  const matchingEngine = { setSocket() {}, getOnlineSnapshot: () => [] };
+  setupSocket(io, matchingEngine, db);
+  function identify(deviceId) {
+    const handlers = {};
+    const emitted = [];
+    const socket = {
+      id: `socket-${deviceId}`,
+      on: (event, callback) => { handlers[event] = callback; },
+      emit: (event, body) => { emitted.push({ event, body }); },
+      join() {},
+    };
+    onConnection(socket);
+    handlers.identify({ token: login.body.accessToken, deviceId });
+    return emitted.find((event) => event.event === 'identified').body;
+  }
+  assert.equal(identify(deviceA).ok, true);
+  assert.equal(identify(deviceB).code, 'ACCOUNT_DEVICE_BOUND');
+
+  db.prepare('INSERT INTO users (id,name,phone,password_hash,role) VALUES (?,?,?,?,?)')
+    .run('legacy-id', 'Legacy Rider', '+6797654321', 'unused', 'rider');
+  const legacyToken = generateTokens('legacy-id', 'rider').accessToken;
+  assert.equal((await get('/private', legacyToken, 'native:legacy-device-1234')).status, 200);
+  assert.equal((await get('/private', legacyToken)).status, 403);
 });
