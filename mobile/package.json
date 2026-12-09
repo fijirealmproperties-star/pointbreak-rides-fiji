@@ -1,6 +1,6 @@
 {
   "name": "pointbreak-rides-fiji-mobile",
-  "version": "3.8.3",
+  "version": "3.8.4",
   "description": "Vitify Rides — Ride-hailing for Fiji",
   "private": true,
   "main": "index.ts",

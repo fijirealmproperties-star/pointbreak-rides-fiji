@@ -51,6 +51,7 @@ jobs:
             "appName": "Vitify Rides",
             "webDir": "dist-capacitor",
             "backgroundColor": "#0A1628",
+            "android": { "useLegacyBridge": true },
             "server": { "androidScheme": "https" }
           }
           EOF

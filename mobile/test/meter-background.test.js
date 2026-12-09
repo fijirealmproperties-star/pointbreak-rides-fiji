@@ -1,0 +1,113 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+const ts = require("typescript");
+
+function load(name, dependencies) {
+  const filename = path.join(__dirname, "../src", name + ".ts");
+  const source = fs.readFileSync(filename, "utf8");
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const loaded = new Module(filename, module);
+  loaded.filename = filename;
+  loaded.paths = module.paths;
+  loaded.require = (id) => Object.hasOwn(dependencies, id) ? dependencies[id] : module.require(id);
+  loaded._compile(compiled, filename);
+  return loaded.exports;
+}
+
+test("meters only charge waiting time while the last GPS fix is fresh", () => {
+  const { chargeableWaitingSeconds, isMeterGpsFresh } = load("meterTiming", {});
+
+  assert.equal(chargeableWaitingSeconds(9000, 0, 0, 10000, 0, 15), 0);
+  assert.equal(chargeableWaitingSeconds(9000, 0, 3999, 10000, 0, 15), 0);
+  assert.equal(isMeterGpsFresh(4000, 10000), true);
+  assert.equal(chargeableWaitingSeconds(9000, 0, 4000, 10000, 0, 15), 1);
+  assert.equal(chargeableWaitingSeconds(9000, 9900, 9999, 10000, 0, 15), 0.1);
+  assert.equal(chargeableWaitingSeconds(9000, 0, 4000, 10000, 15.01, 15), 0);
+  assert.equal(isMeterGpsFresh(11000, 10000), false);
+});
+
+test("active meter state notifies and releases subscribers", () => {
+  const { isMeterActive, setMeterActive, subscribeMeterActivity } = load("meterActivity", {});
+  const changes = [];
+  const unsubscribe = subscribeMeterActivity((active) => changes.push(active));
+
+  setMeterActive(true);
+  assert.equal(isMeterActive(), true);
+  unsubscribe();
+  setMeterActive(false);
+  setMeterActive(true);
+
+  assert.deepEqual(changes, [false, true]);
+});
+
+test("a silent native GPS watcher is retained instead of switching to browser GPS", async (t) => {
+  const savedSetInterval = globalThis.setInterval;
+  const savedClearInterval = globalThis.clearInterval;
+  const savedDateNow = Date.now;
+  const savedNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const savedDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const intervals = [];
+  let nativeStarts = 0;
+  let browserStarts = 0;
+  let appStateListener;
+  let now = savedDateNow();
+
+  t.after(() => {
+    globalThis.setInterval = savedSetInterval;
+    globalThis.clearInterval = savedClearInterval;
+    Date.now = savedDateNow;
+    if (savedNavigator) Object.defineProperty(globalThis, "navigator", savedNavigator);
+    else delete globalThis.navigator;
+    if (savedDocument) Object.defineProperty(globalThis, "document", savedDocument);
+    else delete globalThis.document;
+  });
+
+  globalThis.setInterval = (callback) => {
+    intervals.push(callback);
+    return 1;
+  };
+  globalThis.clearInterval = () => {};
+  Date.now = () => now;
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { geolocation: { watchPosition() { browserStarts++; return 1; }, clearWatch() {} } },
+  });
+  Object.defineProperty(globalThis, "document", { configurable: true, value: undefined });
+
+  const nativeGps = {
+    nativeGpsAvailable: () => true,
+    startNativeWatch: async () => {
+      nativeStarts++;
+      return () => {};
+    },
+  };
+  const { startMeterGps } = load("meterGps", {
+    "expo-location": {},
+    "react-native": {
+      AppState: {
+        addEventListener: (_event, listener) => {
+          appStateListener = listener;
+          return { remove() {} };
+        },
+      },
+    },
+    "./nativeGps": nativeGps,
+  });
+  const problems = [];
+  const stop = startMeterGps(() => {}, (problem) => problems.push(problem));
+  t.after(stop);
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nativeStarts, 1);
+  assert.equal(typeof appStateListener, "function");
+
+  now += 11000;
+  intervals[0]();
+
+  assert.deepEqual(problems, ["unavailable"]);
+  assert.equal(nativeStarts, 1);
+  assert.equal(browserStarts, 0);
+});

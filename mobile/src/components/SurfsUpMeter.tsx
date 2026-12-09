@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import * as Location from "expo-location";
+import { Alert, AppState, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { api } from "../api";
 import { startMeterGps } from "../meterGps";
+import { setMeterActive } from "../meterActivity";
+import { chargeableWaitingSeconds, isMeterGpsFresh } from "../meterTiming";
 import { colors, typography } from "../theme";
 
 // FCCC Fiji taxi interim rates.
@@ -45,6 +46,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   const [accuracy, setAccuracy] = useState<number | null>(null);
   const [lastTotal, setLastTotal] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [gpsWarning, setGpsWarning] = useState<string | null>(null);
   const [receiptEmail, setReceiptEmail] = useState("");
   const [receiptStatus, setReceiptStatus] = useState("");
   const [receiptTripId, setReceiptTripId] = useState<number | null>(null);
@@ -67,18 +69,29 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   const startReq = useRef<Promise<number | null>>(Promise.resolve(null));
   const tariffRef = useRef("SURFS_UP_day");
   const lastFixAt = useRef(0);
+  const gpsReadyAt = useRef(0);
   const saveTick = useRef(0);
 
   const fareNow = () => baseRef.current + (distRef.current / 100) * DISTANCE_RATE + (waitRef.current / 60) * WAITING_RATE;
 
   useEffect(
     () => () => {
+      if (runningRef.current) saveTrip();
       if (timer.current) clearInterval(timer.current);
       sub.current?.();
       releaseWake();
     },
     []
   );
+
+  useEffect(() => {
+    const appState = AppState.addEventListener("change", (state) => {
+      if (!runningRef.current) return;
+      if (state === "active") tick();
+      saveTrip();
+    });
+    return () => appState.remove();
+  }, []);
 
   function saveTrip() {
     try {
@@ -115,7 +128,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
       tripId.current = s.tripId ?? null;
       startReq.current = Promise.resolve(tripId.current);
       setNight(s.tariff === "SURFS_UP_night");
-      setNote("Trip resumed. Distance travelled while the app was closed is not counted.");
+      setNote("Trip resumed. The clock kept running; distance and waiting charges pause whenever GPS is unavailable.");
       begin();
     } catch {}
   }, []);
@@ -151,11 +164,16 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
 
   function tick() {
     const now = Date.now();
+    const tickStartedAt = tickAt.current;
     const dt = Math.max(0, (now - tickAt.current) / 1000);
     tickAt.current = now;
-    // No usable fix for a while (tunnel, weak GPS): stop adding distance, keep time honest.
-    if (lastFixAt.current && now - lastFixAt.current > 6000) speedRef.current = 0;
-    if (speedRef.current === 0) waitRef.current += dt;
+    if (!isMeterGpsFresh(lastFixAt.current, now)) {
+      speedRef.current = 0;
+      accRef.current = null;
+    }
+    waitRef.current += chargeableWaitingSeconds(
+      tickStartedAt, gpsReadyAt.current, lastFixAt.current, now, speedRef.current, SPEED_THRESHOLD_MPS
+    );
     paint();
     if (++saveTick.current % 5 === 0) saveTrip();
   }
@@ -167,7 +185,14 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     const now = Date.now();
     const stamp = loc.time && Math.abs(now - loc.time) < 60000 ? loc.time : now;
     if (now - stamp > 10000) return;
-    if (acc == null || acc <= 0 || acc > MAX_ACCURACY_M) return;
+    if (acc == null || acc <= 0 || acc > MAX_ACCURACY_M) {
+      lastFixAt.current = 0;
+      speedRef.current = 0;
+      setGpsWarning("GPS accuracy is too weak. Distance and waiting charges are paused until it improves.");
+      return;
+    }
+    setGpsWarning(null);
+    if (!isMeterGpsFresh(lastFixAt.current, now)) gpsReadyAt.current = now;
     lastFixAt.current = now;
     const prev = last.current;
     if (prev && stamp <= prev.t) return;
@@ -205,6 +230,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     setReceiptTripId(null);
     setReceiptSent(false);
     setNote("You are now offline. Switch Online on the Home tab when the trip is done.");
+    setGpsWarning(null);
     startedAt.current = Date.now();
     startReq.current = api("/drivers/roadside/start", { method: "POST", body: { tariff_type: tariffRef.current } })
       .then((r: any) => { tripId.current = r?.trip_id ?? null; saveTrip(); return tripId.current; })
@@ -215,8 +241,10 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   async function begin() {
     if (runningRef.current) return;
     runningRef.current = true;
+    setMeterActive(true);
     tickAt.current = Date.now();
     lastFixAt.current = 0;
+    gpsReadyAt.current = 0;
     last.current = null;
     setRunning(true);
     paint();
@@ -227,7 +255,17 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     timer.current = setInterval(tick, 1000);
     const stopGps = startMeterGps(
       (f) => onFix({ latitude: f.latitude, longitude: f.longitude, accuracy: f.accuracy, speed: f.speed, time: f.time }),
-      () => setNote("Location needed: allow location access (Always) so the meter keeps measuring.")
+      (kind) => {
+        lastFixAt.current = 0;
+        speedRef.current = 0;
+        accRef.current = null;
+        setAccuracy(null);
+        setGpsWarning(
+          kind === "denied"
+            ? "Location permission isn't granted. Trip time continues, but distance and waiting charges are paused until location returns."
+            : "GPS is unavailable. Trip time continues, but distance and waiting charges are paused until location returns."
+        );
+      }
     );
     if (runningRef.current) sub.current = stopGps;
     else stopGps();
@@ -236,7 +274,9 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   function endTrip() {
     if (!runningRef.current) return;
     runningRef.current = false;
+    setMeterActive(false);
     setRunning(false);
+    setGpsWarning(null);
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
     sub.current?.();
@@ -253,6 +293,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     };
     setLastTotal(total);
     setNote(null);
+    setGpsWarning(null);
     setReceiptStatus("Saving trip before the receipt can be sent…");
     setReceiptTripId(null);
     startReq.current.then(async (id) => {
@@ -369,9 +410,10 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
           {receiptStatus ? <Text accessibilityLiveRegion="polite" style={styles.receiptStatus}>{receiptStatus}</Text> : null}
         </View>
       ) : null}
+      {gpsWarning ? <Text style={styles.gpsWarning}>{gpsWarning}</Text> : null}
       {note ? <Text style={styles.saved}>{note}</Text> : null}
       <Text style={styles.status}>
-        FJ$0.14 per 100 m (FJ$1.40/km) while moving, FJ$0.18 per minute waiting under 4 km/h. GPS fixes worse than 30 m are ignored. On the Android app the meter keeps running in the background and with the screen off; in a browser keep the app open.
+        FJ$0.14 per 100 m (FJ$1.40/km) while moving, FJ$0.18 per minute waiting under 4 km/h. Android uses a foreground GPS service for active trips; iOS needs Always location permission for background updates. Keep location on; if GPS is lost, the trip clock continues but GPS-based charges pause. Force-stopping or force-quitting can't be overridden; keep a browser page open.
       </Text>
     </View>
   );
@@ -410,5 +452,6 @@ const styles = StyleSheet.create({
   receipt: { backgroundColor: "#03dac6", alignSelf: "stretch" },
   receiptStatus: { color: "#cfd8dc", textAlign: "center", marginTop: 10, fontSize: 12 },
   saved: { color: colors.green, textAlign: "center", marginTop: 12, fontSize: typography.small },
+  gpsWarning: { color: colors.coral, textAlign: "center", marginTop: 12, fontSize: typography.small },
   status: { color: "#777", textAlign: "center", marginTop: 12, fontSize: 11 },
 });

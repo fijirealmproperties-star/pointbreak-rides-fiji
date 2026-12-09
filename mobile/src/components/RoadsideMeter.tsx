@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import * as Location from "expo-location";
+import { AppState, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "../api";
-import { nativeGpsAvailable } from "../nativeGps";
 import { startMeterGps } from "../meterGps";
+import { setMeterActive } from "../meterActivity";
+import { chargeableWaitingSeconds, isMeterGpsFresh } from "../meterTiming";
 import { colors, typography } from "../theme";
 
 const TRIP_KEY = "pb-active-trip";
@@ -80,12 +80,13 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
   const accRef = useRef<number | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [saved, setSaved] = useState<string | null>(null);
+  const [gpsWarning, setGpsWarning] = useState<string | null>(null);
   const [lastTotal, setLastTotal] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   const sub = useRef<(() => void) | null>(null);
   const lastFixAt = useRef(0);
-  const rawAt = useRef(0);
+  const gpsReadyAt = useRef(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const last = useRef<{ lat: number; lng: number; t: number } | null>(null);
   const speedRef = useRef(0);
@@ -99,9 +100,11 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
   const regionRef = useRef<Region>("VITI_LEVU");
   const periodRef = useRef<Period>(autoPeriod());
   const lastTick = useRef(0);
+  const tickRef = useRef<(() => void) | null>(null);
 
   useEffect(
     () => () => {
+      if (runningRef.current) persist();
       if (timer.current) clearInterval(timer.current);
       sub.current?.();
       releaseWake();
@@ -128,6 +131,15 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [isRunning]);
+
+  useEffect(() => {
+    const appState = AppState.addEventListener("change", (state) => {
+      if (!runningRef.current) return;
+      if (state === "active") tickRef.current?.();
+      persist();
+    });
+    return () => appState.remove();
+  }, []);
 
   // Only refs change on each GPS fix or tick; the screen redraws once a second.
   function addFare(amount: number) {
@@ -159,6 +171,7 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
     setSeconds(0);
     setLastTotal(null);
     setSaved("You are now offline. Switch Online on the Home tab when the trip is done.");
+    setGpsWarning(null);
     setIsRunning(true);
     // The meter starts instantly; the server is told in the background.
     startReq.current = api("/drivers/roadside/start", { method: "POST", body: { tariff_type: tariffKey } })
@@ -172,25 +185,30 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
   }
   async function runLoop(rates: Rate) {
     runningRef.current = true;
+    setMeterActive(true);
     holdWake();
     lastTick.current = Date.now();
-    // Use real elapsed time so throttled timers don't under-count the trip.
-    timer.current = setInterval(() => {
+    const tick = () => {
       if (!runningRef.current) return;
       const now = Date.now();
+      const tickStartedAt = lastTick.current;
       const dt = Math.max(0, (now - lastTick.current) / 1000);
       lastTick.current = now;
       secRef.current += dt;
-      // No usable fix lately (tunnel, weak GPS): treat as stopped so waiting time keeps counting.
-      if (lastFixAt.current && now - lastFixAt.current > 6000) speedRef.current = 0;
-      if (speedRef.current <= WAIT_SPEED_KMH) addFare((rates.perMin / 60) * dt);
+      if (!isMeterGpsFresh(lastFixAt.current, now)) speedRef.current = 0;
+      const waitingSeconds = chargeableWaitingSeconds(
+        tickStartedAt, gpsReadyAt.current, lastFixAt.current, now, speedRef.current, WAIT_SPEED_KMH
+      );
+      addFare((rates.perMin / 60) * waitingSeconds);
       setSeconds(Math.floor(secRef.current));
       setFare(fareRef.current);
       setDistance(distRef.current);
       setSpeedKmh(speedRef.current);
-      setGpsAcc(rawAt.current && now - rawAt.current < 6000 ? accRef.current : null);
+      setGpsAcc(isMeterGpsFresh(lastFixAt.current, now) ? accRef.current : null);
       if (++tickCount.current % 5 === 0) persist();
-    }, 1000);
+    };
+    tickRef.current = tick;
+    timer.current = setInterval(tick, 1000);
 
     const onFix = (f: { latitude: number; longitude: number; accuracy: number | null; speed: number | null; time?: number | null }) => {
       if (!runningRef.current) return;
@@ -201,8 +219,14 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
       if (now - stamp > 10000) return;
       const acc = f.accuracy;
       accRef.current = acc ?? null;
-      rawAt.current = now;
-      if (acc == null || acc <= 0 || acc > MAX_ACCURACY_M) return;
+      if (acc == null || acc <= 0 || acc > MAX_ACCURACY_M) {
+        lastFixAt.current = 0;
+        speedRef.current = 0;
+        setGpsWarning("GPS accuracy is too weak. Distance and waiting charges are paused until it improves.");
+        return;
+      }
+      setGpsWarning(null);
+      if (!isMeterGpsFresh(lastFixAt.current, now)) gpsReadyAt.current = now;
       lastFixAt.current = now;
       const prev = last.current;
       if (prev && stamp <= prev.t) return;
@@ -226,10 +250,18 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
       }
     };
     lastFixAt.current = 0;
-    rawAt.current = 0;
+    gpsReadyAt.current = 0;
     const stopGps = startMeterGps(
       (f) => onFix({ latitude: f.latitude, longitude: f.longitude, accuracy: f.accuracy, speed: f.speed, time: f.time }),
-      () => setSaved("Location needed: allow location access (Always) so the meter keeps measuring.")
+      (kind) => {
+        lastFixAt.current = 0;
+        speedRef.current = 0;
+        setGpsWarning(
+          kind === "denied"
+            ? "Location permission isn't granted. Trip time continues, but distance and waiting charges are paused until location returns."
+            : "GPS is unavailable. Trip time continues, but distance and waiting charges are paused until location returns."
+        );
+      }
     );
     if (runningRef.current) sub.current = stopGps;
     else stopGps();
@@ -254,13 +286,6 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
         if (!raw || timer.current || runningRef.current) return;
         const s = JSON.parse(raw);
         if (!s || (!retiring && Date.now() - s.at > 6 * 3600 * 1000)) { await AsyncStorage.removeItem(TRIP_KEY); onRetiredTripFinished?.(); return; }
-        if (!nativeGpsAvailable()) {
-          const perm = await Location.requestForegroundPermissionsAsync();
-          if (perm.status !== "granted") {
-            setSaved("Allow location access to resume your unfinished trip.");
-            return;
-          }
-        }
         tripId.current = s.tripId ?? null;
         regionRef.current = s.region; periodRef.current = s.period;
         setRegion(s.region); setPeriod(s.period);
@@ -270,9 +295,12 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
         secRef.current = s.sec + (Date.now() - s.at) / 1000;
         speedRef.current = 0;
         last.current = null;
+        lastFixAt.current = 0;
         setFare(s.fare); setDistance(s.dist); setSeconds(Math.floor(secRef.current));
         setSaved("You are now offline. Switch Online on the Home tab when the trip is done.");
+        setGpsWarning(null);
         setIsRunning(true);
+        setMeterActive(true);
         await runLoop(rates);
       } catch {
         setSaved("Could not restore the unfinished trip. Please restart the app and try again.");
@@ -309,6 +337,7 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
           trip_distance_km: Number(distRef.current.toFixed(2)),
         } });
         await AsyncStorage.removeItem(TRIP_KEY);
+        setMeterActive(false);
         onRetiredTripFinished?.();
       } catch {
         setSaved("Could not save your trip. Check your connection and tap End Trip to retry.");
@@ -318,7 +347,9 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
       return;
     }
     runningRef.current = false;
+    setMeterActive(false);
     setIsRunning(false);
+    setGpsWarning(null);
     if (timer.current) clearInterval(timer.current);
     sub.current?.();
     releaseWake();
@@ -416,9 +447,10 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
           <Text style={styles.totalVal}>FJ$ {lastTotal.toFixed(2)}</Text>
         </View>
       ) : null}
+      {gpsWarning ? <Text style={styles.gpsWarning}>{gpsWarning}</Text> : null}
       {saved ? <Text style={styles.saved}>{saved}</Text> : null}
       <Text style={styles.note}>
-        Starts at FJ${rateNow.base.toFixed(2)}, then FJ${rateNow.perKm.toFixed(2)} per km and FJ$0.18 per minute waiting. The screen stays awake and GPS keeps running while the meter runs. Your car is hidden from riders. Do not close the app during a trip.
+        Starts at FJ${rateNow.base.toFixed(2)}, then FJ${rateNow.perKm.toFixed(2)} per km and FJ$0.18 per minute waiting. Android uses a foreground GPS service for active trips; iOS needs Always location permission for background updates. Keep location on; if GPS is lost, the trip clock continues but distance and waiting charges pause until it returns. Force-stopping or force-quitting can't be overridden; keep a browser page open. Your car is hidden from riders.
       </Text>
     </View>
   );
@@ -450,5 +482,6 @@ const styles = StyleSheet.create({
   totalCard: { backgroundColor: "#0f3d2a", padding: 16, borderRadius: 12, alignItems: "center", marginTop: 14 },
   totalVal: { fontSize: 30, fontWeight: "bold", color: colors.green, marginTop: 4 },
   saved: { color: colors.green, textAlign: "center", marginTop: 12, fontSize: typography.small },
+  gpsWarning: { color: "#ffcc00", textAlign: "center", marginTop: 12, fontSize: typography.small },
   note: { color: "#666", textAlign: "center", marginTop: 12, fontSize: 11 },
 });

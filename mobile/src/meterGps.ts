@@ -1,4 +1,5 @@
 import * as Location from "expo-location";
+import { AppState } from "react-native";
 import { nativeGpsAvailable, startNativeWatch } from "./nativeGps";
 
 export type MeterFix = {
@@ -9,12 +10,11 @@ export type MeterFix = {
   time: number | null;
 };
 
-// Restart the GPS source if it goes quiet this long while a trip is running.
+// The browser source restarts on silence; a started native foreground service is retained.
 const SILENCE_MS = 10000;
 
-// Hardened location feed for the meters. It picks the best source (Android background
-// service, browser GPS, or expo-location), restarts it if it stalls, and re-attaches
-// when the screen comes back, so a trip never silently loses its live feed.
+// Keep native background tracking authoritative during temporary silence, and reattach
+// on resume instead of silently replacing it with foreground-only browser GPS.
 export function startMeterGps(
   onFix: (f: MeterFix) => void,
   onProblem: (kind: "denied" | "unavailable") => void
@@ -24,12 +24,20 @@ export function startMeterGps(
   let lastRaw = Date.now();
   let starting = false;
   let usingNative = false;
-  let gotFix = false;
   let forceWeb = false;
+  let staleReported = false;
+  let lastProblem: "denied" | "unavailable" | null = null;
+
+  const reportProblem = (kind: "denied" | "unavailable") => {
+    if (lastProblem === kind) return;
+    lastProblem = kind;
+    onProblem(kind);
+  };
 
   const deliver = (f: MeterFix) => {
     if (!active) return;
-    gotFix = true;
+    staleReported = false;
+    lastProblem = null;
     lastRaw = Date.now();
     onFix(f);
   };
@@ -37,6 +45,7 @@ export function startMeterGps(
   async function attach() {
     if (!active || starting) return;
     starting = true;
+    let fallbackAfterStartFailure = false;
     try {
       stopSource?.();
       stopSource = null;
@@ -45,7 +54,7 @@ export function startMeterGps(
       if (usingNative) {
         stop = await startNativeWatch(
           (f) => deliver({ latitude: f.latitude, longitude: f.longitude, accuracy: f.accuracy, speed: f.speed, time: f.time }),
-          (code) => { if (code === "NOT_AUTHORIZED") onProblem("denied"); }
+          (code) => reportProblem(code === "NOT_AUTHORIZED" ? "denied" : "unavailable")
         );
       } else if (typeof navigator !== "undefined" && navigator.geolocation) {
         const id = navigator.geolocation.watchPosition(
@@ -56,7 +65,7 @@ export function startMeterGps(
             speed: Number.isFinite(p.coords.speed as number) ? p.coords.speed : null,
             time: p.timestamp,
           }),
-          (e) => { if (e.code === 1) onProblem("denied"); },
+          (e) => reportProblem(e.code === 1 ? "denied" : "unavailable"),
           { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
         );
         stop = () => navigator.geolocation.clearWatch(id);
@@ -73,19 +82,27 @@ export function startMeterGps(
       else stop();
       lastRaw = Date.now();
     } catch {
-      if (usingNative && !gotFix) forceWeb = true;
-      onProblem("unavailable");
+      if (usingNative) {
+        forceWeb = true;
+        fallbackAfterStartFailure = true;
+      }
+      reportProblem("unavailable");
+      lastRaw = Date.now();
     } finally {
       starting = false;
+      if (active && fallbackAfterStartFailure) void attach();
     }
   }
 
   void attach();
   const watchdog = setInterval(() => {
     if (active && Date.now() - lastRaw > SILENCE_MS) {
+      if (usingNative && !forceWeb) {
+        if (!staleReported && !lastProblem) reportProblem("unavailable");
+        staleReported = true;
+        return;
+      }
       lastRaw = Date.now();
-      // The native service never delivered a fix: use the phone's web/expo GPS instead.
-      if (usingNative && !gotFix) forceWeb = true;
       void attach();
     }
   }, 4000);
@@ -95,10 +112,14 @@ export function startMeterGps(
     }
   };
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVis);
+  const appState = AppState.addEventListener("change", (state) => {
+    if (state === "active" && Date.now() - lastRaw > 3000) void attach();
+  });
 
   return () => {
     active = false;
     clearInterval(watchdog);
+    appState.remove();
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
     stopSource?.();
     stopSource = null;

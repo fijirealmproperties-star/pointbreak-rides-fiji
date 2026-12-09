@@ -34,7 +34,7 @@ module.exports = {
   expo: {
     name: "Vitify Rides",
     slug: "pointbreakfijirides",
-    version: "3.8.3",
+    version: "3.8.4",
     orientation: "portrait",
     userInterfaceStyle: "dark",
     scheme: "pointbreak-rides-fiji",
@@ -75,6 +75,11 @@ module.exports = {
         "ACCESS_NETWORK_STATE",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "WAKE_LOCK",
       ],
     },
     ios: {
@@ -84,7 +89,8 @@ module.exports = {
         NSLocationWhenInUseUsageDescription:
           "Vitify Rides uses your location to set your pickup and show nearby drivers.",
         NSLocationAlwaysAndWhenInUseUsageDescription:
-          "Drivers share their location while online so riders can be matched and follow the trip.",
+          "Drivers share their location while online so riders can be matched and follow the trip, and while an active meter trip is running.",
+        UIBackgroundModes: ["location"],
       },
     },
     web: {

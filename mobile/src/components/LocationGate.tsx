@@ -4,6 +4,7 @@ import * as Location from "expo-location";
 import { colors, typography } from "../theme";
 import { useUpdateAvailable } from "../updateState";
 import { checkLocation, LocationState, shouldWarnLocation } from "../locationCheck";
+import { isMeterActive, subscribeMeterActivity } from "../meterActivity";
 
 function check() {
   const geo = typeof navigator !== "undefined" ? navigator.geolocation : null;
@@ -19,6 +20,7 @@ export default function LocationGate() {
   const mountedRef = useRef(false);
   const [hiddenUntil, setHiddenUntil] = useState(0);
   const [, setTick] = useState(0);
+  const [meterActive, setMeterActive] = useState(isMeterActive);
   const updateAvailable = useUpdateAvailable();
 
   const recheck = useCallback(async () => {
@@ -54,6 +56,8 @@ export default function LocationGate() {
     };
   }, [recheck]);
 
+  useEffect(() => subscribeMeterActivity(setMeterActive), []);
+
   async function turnOn() {
     busyRef.current = true;
     setBusy(true);
@@ -80,7 +84,7 @@ export default function LocationGate() {
   }
 
   // A pending update is shown first, in front of this prompt.
-  if (!shouldWarnLocation(state) || updateAvailable || Date.now() < hiddenUntil) return null;
+  if (meterActive || !shouldWarnLocation(state) || updateAvailable || Date.now() < hiddenUntil) return null;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => setHiddenUntil(Date.now() + 5 * 60 * 1000)}>
       <View style={styles.backdrop}>
