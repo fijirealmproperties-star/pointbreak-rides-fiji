@@ -1,14 +1,47 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors, typography } from "../theme";
 import { applyUpdate, useUpdateAvailable } from "../updateState";
+import { checkForApkUpdate, getAvailableApkUpdate, subscribeApkUpdate, type ApkUpdate } from "../apkUpdate";
+import { isAndroidApp } from "../nativeBridge";
 
-// Shown on Profile only while a newer version is waiting, for anyone who missed the popup.
+// Shows an Android release checker or the web app's update action in Profile.
 export default function UpdateButton() {
   const available = useUpdateAvailable();
+  const [apkUpdate, setApkUpdate] = useState<ApkUpdate | null>(getAvailableApkUpdate());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (Platform.OS !== "web" || !available) return null;
+  const [status, setStatus] = useState("");
+
+  useEffect(() => subscribeApkUpdate(setApkUpdate), []);
+
+  if (Platform.OS !== "web") return null;
+
+  if (isAndroidApp()) {
+    return (
+      <View>
+        <TouchableOpacity style={styles.btn} onPress={async () => {
+          setBusy(true);
+          setError("");
+          setStatus("");
+          try {
+            const update = await checkForApkUpdate();
+            setStatus(update ? `Version ${update.versionName} is available.` : "You have the latest version.");
+          } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "Could not check for app updates.");
+          } finally {
+            setBusy(false);
+          }
+        }} disabled={busy}>
+          <Text style={styles.text}>{busy ? "Checking…" : "Check for app updates"}</Text>
+        </TouchableOpacity>
+        {status ? <Text style={styles.note}>{apkUpdate ? "An update prompt is ready. " : ""}{status}</Text> : null}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </View>
+    );
+  }
+
+  if (!available) return null;
 
   return (
     <View>

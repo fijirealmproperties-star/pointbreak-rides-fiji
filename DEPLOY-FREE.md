@@ -816,9 +816,26 @@ location) instead of `downloads/`, or named anything other than
 `pointbreak.apk`. The `/download` page runs the same HEAD probe, so it keeps the
 button disabled rather than offering a download that is really the app shell.
 
-APKs do not self-update: replace the file and bump `version` in
-`mobile/app.config.js` when you ship a new one. Android installs it over the old
-app as long as it is signed with the same key (EAS keeps that key for you).
+For EAS APKs, replace the hosted file and bump the app version when you ship a
+new one. Android installs it over the old app only when both APKs use the same
+signing key; EAS keeps that key for you.
+
+The repository's GitHub Actions workflow is separate from EAS. A change to
+`mobile/**` merged into `main` builds and publishes the latest APK at the
+`apk-latest` GitHub release. The app checks that release on launch and when it
+returns to the foreground, then prompts the user to download and confirm
+installation. It also offers a manual check in Profile. Android does not allow
+the app to install an APK silently.
+
+GitHub Actions now signs releases with a persistent key stored in repository
+Actions secrets. The old APKs were signed with temporary debug keys, so this
+first migration still requires uninstalling the old app once; Android will not
+accept a different signer over it, and uninstalling can erase local app data.
+After installing the stable-key APK, future releases can install over it without
+uninstalling (Android still asks the user to confirm installation). The
+updater-enabled APK must also be installed once before automatic checks begin.
+InfinityFree uploads do not trigger this GitHub update check; GitHub Releases is
+the update source for this workflow.
 
 ## Notes
 
