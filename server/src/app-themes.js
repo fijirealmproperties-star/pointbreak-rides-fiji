@@ -1,14 +1,14 @@
 const APP_THEMES = {
   ocean: {
     id: 'ocean',
-    name: 'Ocean Classic',
-    description: 'Vitify Rides’ deep-ocean blue and bright seafoam accents.',
+    name: 'Vitify Island',
+    description: 'Warm island ivory, deep navy, lagoon teal and bronze.',
     decoration: '🌊 · ☀️',
     colors: {
-      ocean: '#0066CC', sky: '#33AADD', sand: '#F5E6C8', sunset: '#FF6B35',
-      coral: '#FF4444', foam: '#FFFFFF', deep: '#0A1628', muted: '#8899AA',
-      green: '#22CC66', amber: '#FFAA00', card: '#1A2B3D', border: '#2A3B4D',
-      text: '#FFFFFF', textMuted: '#8899AA',
+      ocean: '#2E7D73', sky: '#78B5A7', sand: '#F2E6D2', sunset: '#B98B4B',
+      coral: '#C9695B', foam: '#FFF9EF', deep: '#111C2B', muted: '#AAA296',
+      green: '#56A57B', amber: '#C69B52', card: '#1B2938', border: '#40515A',
+      text: '#FFF9EF', textMuted: '#B5AC9D',
     },
   },
   lagoon: {

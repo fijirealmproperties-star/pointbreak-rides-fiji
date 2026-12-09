@@ -159,7 +159,7 @@ function applyState(rt: MapRuntime, s: MapState) {
   if (markerSig !== rt.markerSig) {
     layers.markers.clearLayers();
     (s.markers || []).forEach((m) => {
-      const color = m.color || "#0066CC";
+      const color = m.color || "#2E7D73";
       L.marker([m.lat, m.lng], {
         icon: L.divIcon({
           className: "",
@@ -182,7 +182,7 @@ function applyState(rt: MapRuntime, s: MapState) {
     }
     if (!rt.vehicleMarker) {
       rt.vehicleIcon = s.vehicle.icon;
-      const color = s.vehicle.color || "#FF6B35";
+      const color = s.vehicle.color || "#B98B4B";
       rt.vehicleMarker = L.marker([s.vehicle.lat, s.vehicle.lng], {
         icon: L.divIcon({
           className: "",
@@ -346,8 +346,8 @@ export default function MapView({
       rt.move(() => rt.map.setView([latitude, longitude], Math.max(rt.map.getZoom(), 16), { animate: true }));
       if (meRef.current) rt.map.removeLayer(meRef.current);
       meRef.current = L.layerGroup([
-        L.circle([latitude, longitude], { radius: Math.min(accuracy, 200), color: "#1E88E5", weight: 1, fillOpacity: 0.12 }),
-        L.circleMarker([latitude, longitude], { radius: 7, color: "#fff", weight: 2, fillColor: "#1E88E5", fillOpacity: 1 }),
+        L.circle([latitude, longitude], { radius: Math.min(accuracy, 200), color: "#2E7D73", weight: 1, fillOpacity: 0.12 }),
+        L.circleMarker([latitude, longitude], { radius: 7, color: "#FFF9EF", weight: 2, fillColor: "#2E7D73", fillOpacity: 1 }),
       ]).addTo(rt.map);
       onLocatedRef.current?.({ lat: latitude, lng: longitude, accuracy });
     };
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  locateIcon: { fontSize: 22, color: "#1E88E5", fontWeight: "800" },
+  locateIcon: { fontSize: 22, color: "#2E7D73", fontWeight: "800" },
   container: {
     backgroundColor: colors.deep,
     width: "100%",

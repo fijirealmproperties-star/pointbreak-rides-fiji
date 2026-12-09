@@ -338,8 +338,8 @@ export default function RiderHome({ onOpenRide }: Props) {
 
   const markers: MapMarker[] = useMemo(() => {
     const out: MapMarker[] = driveMarkers.map((m) => ({ ...m, icon: m.icon || "🚗" }));
-    if (pickup) out.push({ id: "pickup", lat: pickup.lat, lng: pickup.lng, color: "#000000", label: "", icon: "🧍" });
-    if (dropoff) out.push({ id: "dropoff", lat: dropoff.lat, lng: dropoff.lng, color: "#00C853", label: "", icon: "📍" });
+    if (pickup) out.push({ id: "pickup", lat: pickup.lat, lng: pickup.lng, color: "#172536", label: "", icon: "🧍" });
+    if (dropoff) out.push({ id: "dropoff", lat: dropoff.lat, lng: dropoff.lng, color: "#56A57B", label: "", icon: "📍" });
     return out;
   }, [driveMarkers, pickup, dropoff]);
 
@@ -494,7 +494,7 @@ export default function RiderHome({ onOpenRide }: Props) {
         <View style={[styles.pinBanner, { top: insets.top + 8 }]}>
           <View style={styles.pinBannerTextWrap}>
             {resolvingPin ? (
-              <ActivityIndicator size="small" color="#000" />
+              <ActivityIndicator size="small" color="#172536" />
             ) : (
               <Text style={styles.pinBannerIcon}>📌</Text>
             )}
@@ -514,7 +514,7 @@ export default function RiderHome({ onOpenRide }: Props) {
         <Animated.View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16), transform: [{ translateY: sheetY }] }]} onLayout={(e) => setSheetH(e.nativeEvent.layout.height)}>
           <View style={styles.grabHit} {...grabPan.panHandlers}><View style={styles.grabber} /></View>
           <View style={styles.findingWrap}>
-            <ActivityIndicator size="large" color="#000" />
+            <ActivityIndicator size="large" color="#172536" />
             <Text style={styles.findingTitle}>Finding your driver</Text>
             <Text style={styles.findingSub}>Matching you with the nearest available driver</Text>
             <TouchableOpacity style={styles.cancelBtn} onPress={cancelRequest}>
@@ -552,7 +552,7 @@ export default function RiderHome({ onOpenRide }: Props) {
                 activeOpacity={0.7}
               >
                 {refreshing ? (
-                  <ActivityIndicator size="small" color="#000" />
+                  <ActivityIndicator size="small" color="#172536" />
                 ) : (
                   <Text style={styles.refreshPillText}>↻ Refresh</Text>
                 )}
@@ -638,7 +638,7 @@ export default function RiderHome({ onOpenRide }: Props) {
                         onPress={locateMe}
                       >
                         {locating ? (
-                          <ActivityIndicator size="small" color="#fff" />
+                          <ActivityIndicator size="small" color="#FFF9EF" />
                         ) : (
                           <Text style={styles.locateButtonText}>Locate</Text>
                         )}
@@ -684,7 +684,7 @@ export default function RiderHome({ onOpenRide }: Props) {
                   <Text style={styles.roadBadge}>Road distance & time</Text>
                 ) : estimating ? (
                   <View style={styles.roadBadgeRow}>
-                    <ActivityIndicator size="small" color="#999" />
+                    <ActivityIndicator size="small" color="#7D7568" />
                     <Text style={styles.roadBadge}>Confirming on roads…</Text>
                   </View>
                 ) : null}
@@ -770,7 +770,7 @@ export default function RiderHome({ onOpenRide }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: "#FFF9EF",
   },
 
   /* ---- Uber-style white bottom sheet ---- */
@@ -779,13 +779,13 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "#fff",
+    backgroundColor: "#FFF9EF",
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     paddingHorizontal: 20,
     paddingTop: 8,
     maxHeight: "62%",
-    shadowColor: "#000",
+    shadowColor: "#172536",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 12,
@@ -796,13 +796,13 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#DDD",
+    backgroundColor: "#DED3C0",
     alignSelf: "center",
   },
   whereBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F3F3F3",
+    backgroundColor: "#F0E8DA",
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 14,
@@ -812,33 +812,33 @@ const styles = StyleSheet.create({
   whereBarIcon: {
     fontSize: 15,
   },
-  bookedMsg: { color: "#0A7A3B", backgroundColor: "#E6F6EC", padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 14 },
+  bookedMsg: { color: "#2E6846", backgroundColor: "#E6F1E7", padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 14 },
   whenRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
-  whenChip: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: "#F3F3F3", alignItems: "center" },
-  whenChipOn: { backgroundColor: "#000" },
-  whenChipText: { color: "#000", fontWeight: "700", fontSize: 14 },
-  whenChipTextOn: { color: "#fff" },
+  whenChip: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: "#F0E8DA", alignItems: "center" },
+  whenChipOn: { backgroundColor: colors.ocean },
+  whenChipText: { color: "#172536", fontWeight: "700", fontSize: 14 },
+  whenChipTextOn: { color: "#FFF9EF" },
   legend: {
     position: "absolute",
     right: 10,
-    backgroundColor: "rgba(255,255,255,0.95)",
+    backgroundColor: "rgba(255,249,239,0.95)",
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 4,
-    shadowColor: "#000",
+    shadowColor: "#172536",
     shadowOpacity: 0.15,
     shadowRadius: 6,
     elevation: 6,
   },
-  legendTitle: { fontSize: 11, fontWeight: "800", color: "#000", marginBottom: 2 },
+  legendTitle: { fontSize: 11, fontWeight: "800", color: "#172536", marginBottom: 2 },
   legendRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendDot: { width: 12, height: 12, borderRadius: 6 },
-  legendText: { fontSize: 12, color: "#111" },
+  legendText: { fontSize: 12, color: "#24323C" },
   whereBarText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#999",
+    color: "#7D7568",
   },
 
   sheetTopRow: {
@@ -848,24 +848,24 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 10,
   },
-  sheetTopHint: { fontSize: 11, color: "#AAA", flex: 1 },
+  sheetTopHint: { fontSize: 11, color: "#A39A8B", flex: 1 },
   refreshPill: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F3F3F3",
+    backgroundColor: "#F0E8DA",
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
     minWidth: 84,
   },
-  refreshPillText: { fontSize: 12, fontWeight: "700", color: "#333" },
+  refreshPillText: { fontSize: 12, fontWeight: "700", color: "#333D43" },
 
   /* ---- Pin-drop controls ---- */
   wherePinBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F3F3F3",
+    backgroundColor: "#F0E8DA",
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   wherePinIcon: { fontSize: 14 },
-  wherePinText: { fontSize: 14, fontWeight: "600", color: "#555" },
+  wherePinText: { fontSize: 14, fontWeight: "600", color: "#625D55" },
   pinChips: {
     flexDirection: "row",
     gap: 8,
@@ -881,17 +881,17 @@ const styles = StyleSheet.create({
   },
   pinChip: {
     flex: 1,
-    backgroundColor: "#F3F3F3",
+    backgroundColor: "#F0E8DA",
     borderRadius: 10,
     paddingVertical: 11,
     alignItems: "center",
   },
-  pinChipText: { fontSize: 13, fontWeight: "600", color: "#333" },
+  pinChipText: { fontSize: 13, fontWeight: "600", color: "#333D43" },
   pinBanner: {
     position: "absolute",
     left: 16,
     right: 16,
-    backgroundColor: "#fff",
+    backgroundColor: "#FFF9EF",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -899,7 +899,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
-    shadowColor: "#000",
+    shadowColor: "#172536",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.18,
     shadowRadius: 8,
@@ -907,7 +907,7 @@ const styles = StyleSheet.create({
   },
   pinBannerTextWrap: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
   pinBannerIcon: { fontSize: 15 },
-  pinBannerText: { fontSize: 14, fontWeight: "600", color: "#000", flex: 1 },
+  pinBannerText: { fontSize: 14, fontWeight: "600", color: "#172536", flex: 1 },
   pinCancel: { fontSize: 14, fontWeight: "700", color: "#D32F2F" },
 
   /* ---- Saved places list ---- */
@@ -920,13 +920,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#EEE",
+    borderBottomColor: "#E4D9C6",
   },
   savedIconWrap: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#F3F3F3",
+    backgroundColor: "#F0E8DA",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -939,11 +939,11 @@ const styles = StyleSheet.create({
   savedName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#000",
+    color: "#172536",
   },
   savedSub: {
     fontSize: 12,
-    color: "#888",
+    color: "#7D7568",
     marginTop: 1,
   },
 
@@ -962,19 +962,19 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: "#000",
+    backgroundColor: colors.ocean,
   },
   routeLine: {
     width: 2,
     flex: 1,
-    backgroundColor: "#DDD",
+    backgroundColor: "#DED3C0",
     marginVertical: 4,
   },
   routeDotGreen: {
     width: 10,
     height: 10,
     borderRadius: 2,
-    backgroundColor: "#00C853",
+    backgroundColor: "#56A57B",
   },
   routeInputsCol: {
     flex: 1,
@@ -992,17 +992,17 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 8,
     paddingHorizontal: 10,
-    backgroundColor: "#000",
+    backgroundColor: colors.ocean,
     alignItems: "center",
     justifyContent: "center",
   },
   locateButtonText: {
-    color: "#fff",
+    color: "#FFF9EF",
     fontSize: 13,
     fontWeight: "700",
   },
   routeInput: {
-    backgroundColor: "#F3F3F3",
+    backgroundColor: "#F0E8DA",
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 13,
@@ -1016,18 +1016,18 @@ const styles = StyleSheet.create({
   routeInputText: {
     fontSize: 15,
     fontWeight: "500",
-    color: "#000",
+    color: "#172536",
     flex: 1,
   },
   routeInputDest: {
-    color: "#666",
+    color: "#625D55",
   },
 
   /* ---- Section label ---- */
   sectionLabel: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#888",
+    color: "#7D7568",
     textTransform: "uppercase",
     letterSpacing: 0.4,
     marginBottom: 10,
@@ -1037,18 +1037,18 @@ const styles = StyleSheet.create({
   rideCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F6F6F6",
+    backgroundColor: "#F5EDDF",
     borderRadius: 12,
     padding: 14,
     gap: 12,
     borderWidth: 2,
-    borderColor: "#000",
+    borderColor: colors.ocean,
   },
   rideIconWrap: {
     width: 44,
     height: 44,
     borderRadius: 10,
-    backgroundColor: "#fff",
+    backgroundColor: "#FFF9EF",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1061,17 +1061,17 @@ const styles = StyleSheet.create({
   rideName: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#000",
+    color: "#172536",
   },
   rideEta: {
     fontSize: 13,
-    color: "#666",
+    color: "#625D55",
     marginTop: 2,
   },
   rideFare: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#000",
+    color: "#172536",
   },
 
   /* ---- Road badge ---- */
@@ -1080,10 +1080,10 @@ const styles = StyleSheet.create({
   paxChip: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", marginRight: 8 },
   paxChipOn: { backgroundColor: colors.sunset, borderColor: colors.sunset },
   paxText: { color: colors.text, fontWeight: "800" },
-  paxTextOn: { color: "#14100c" },
+  paxTextOn: { color: "#F2E6D2" },
   roadBadge: {
     fontSize: 11,
-    color: "#888",
+    color: "#7D7568",
     textAlign: "center",
     marginTop: 8,
     fontWeight: "600",
@@ -1099,7 +1099,7 @@ const styles = StyleSheet.create({
   /* ---- Request button (black, Uber-style) ---- */
   requestBtn: {
     marginTop: 16,
-    backgroundColor: "#000",
+    backgroundColor: colors.ocean,
     borderRadius: 10,
     paddingVertical: 16,
     alignItems: "center",
@@ -1108,7 +1108,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   requestBtnText: {
-    color: "#fff",
+    color: "#FFF9EF",
     fontSize: 16,
     fontWeight: "700",
   },
@@ -1118,7 +1118,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   changeDestText: {
-    color: "#666",
+    color: "#625D55",
     fontSize: 14,
     fontWeight: "600",
   },
@@ -1131,24 +1131,24 @@ const styles = StyleSheet.create({
   findingTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#000",
+    color: "#172536",
     marginTop: 16,
   },
   findingSub: {
     fontSize: 14,
-    color: "#888",
+    color: "#7D7568",
     marginTop: 6,
     textAlign: "center",
   },
   cancelBtn: {
     marginTop: 24,
-    backgroundColor: "#F3F3F3",
+    backgroundColor: "#F0E8DA",
     borderRadius: 10,
     paddingHorizontal: 40,
     paddingVertical: 14,
   },
   cancelBtnText: {
-    color: "#000",
+    color: "#172536",
     fontSize: 15,
     fontWeight: "700",
   },

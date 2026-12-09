@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
   stopBg: { backgroundColor: "#cf6679" },
   actionText: { fontSize: 16, fontWeight: "bold", color: "#fff" },
   totalCard: { backgroundColor: "#0f3d2a", padding: 16, borderRadius: 12, alignItems: "center", marginTop: 14 },
-  totalVal: { fontSize: 30, fontWeight: "bold", color: "#22CC66", marginTop: 4 },
+  totalVal: { fontSize: 30, fontWeight: "bold", color: colors.green, marginTop: 4 },
   saved: { color: colors.green, textAlign: "center", marginTop: 12, fontSize: typography.small },
   note: { color: "#666", textAlign: "center", marginTop: 12, fontSize: 11 },
 });

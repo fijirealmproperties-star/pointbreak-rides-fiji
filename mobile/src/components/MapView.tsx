@@ -53,18 +53,18 @@ ${
     : ""
 }
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: #08131F; }
-  #map { height: 100%; width: 100%; background: #08131F; }
-  .leaflet-container { background: #08131F; font-family: system-ui, sans-serif; }
-  .leaflet-control-attribution { font-size: 9px !important; background: rgba(8,19,31,0.6) !important; color: rgba(255,255,255,0.5) !important; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #111C2B; }
+  #map { height: 100%; width: 100%; background: #111C2B; }
+  .leaflet-container { background: #111C2B; font-family: system-ui, sans-serif; }
+  .leaflet-control-attribution { font-size: 9px !important; background: rgba(17,28,43,0.6) !important; color: rgba(255,249,239,0.5) !important; }
   .leaflet-control-attribution a { color: rgba(255,255,255,0.6) !important; }
   .pb-pin { position: relative; display: flex; flex-direction: column; align-items: center; }
-  .pb-dot { width: 16px; height: 16px; border-radius: 8px; background: var(--c); border: 2px solid #0A1628; box-shadow: 0 1px 3px rgba(0,0,0,0.55); }
-  .pb-tip { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid #0A1628; }
-  .pb-label { margin-top: 2px; background: #0A1628; color: #F7F9FC; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 6px; border: 1px solid #2A3B4D; white-space: nowrap; text-shadow: none; }
+  .pb-dot { width: 16px; height: 16px; border-radius: 8px; background: var(--c); border: 2px solid #111C2B; box-shadow: 0 1px 3px rgba(0,0,0,0.55); }
+  .pb-tip { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid #111C2B; }
+  .pb-label { margin-top: 2px; background: #111C2B; color: #FFF9EF; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 6px; border: 1px solid #40515A; white-space: nowrap; text-shadow: none; }
   .pb-veh { width: 32px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .pb-tri { width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 14px solid var(--c); filter: drop-shadow(0 0 2px rgba(0,0,0,0.5)); }
-  .pb-core { margin-top: -8px; width: 10px; height: 10px; border-radius: 5px; background: #0A1628; border: 2px solid var(--c); }
+  .pb-core { margin-top: -8px; width: 10px; height: 10px; border-radius: 5px; background: #111C2B; border: 2px solid var(--c); }
 </style>
 </head>
 <body>
@@ -141,7 +141,7 @@ function applyState(s) {
 
   function sv(i){var ok=['🚗','🚕','🚙','🛻','🚐','🚌','🚘'];return '<div style="font-size:28px;line-height:32px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))">' + (ok.indexOf(i)>=0?i:'🚗') + '</div>';}
 (s.markers || []).forEach(function (m) {
-    var c = m.color || "#0066CC";
+    var c = m.color || "#2E7D73";
     var emo = "font-size:28px;line-height:32px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))";
     var html = m.icon
       ? '<div style="display:flex;flex-direction:column;align-items:center">' + (['🚗','🚕','🚙','🛻','🚐','🚌','🚘'].indexOf(m.icon) >= 0 ? sv(m.icon) : '<div style="' + emo + '">' + esc(m.icon) + '</div>') +
@@ -157,7 +157,7 @@ function applyState(s) {
   });
 
   if (s.vehicle) {
-    var c = s.vehicle.color || "#FF6B35";
+    var c = s.vehicle.color || "#B98B4B";
     var ang = (s.vehicle.angle || s.vehicleAngle || 0) % 360;
     var vhtml = '<div style="width:36px;height:44px;display:flex;align-items:center;justify-content:center">' + sv(s.vehicle.icon) + '</div>';
     L.marker([s.vehicle.lat, s.vehicle.lng], {

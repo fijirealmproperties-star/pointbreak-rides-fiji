@@ -76,7 +76,7 @@ test('admin can save a validated app theme and apps can read the selected palett
   const initial = await request(base, '/app-theme');
   assert.equal(initial.status, 200);
   assert.equal(initial.body.themeId, 'ocean');
-  assert.equal(initial.body.colors.deep, '#0A1628');
+  assert.equal(initial.body.colors.deep, '#111C2B');
   assert.equal(initial.body.decoration, '🌊 · ☀️');
   assert.equal(initial.body.greeting, '');
   assert.equal(initial.body.stickerId, '');
