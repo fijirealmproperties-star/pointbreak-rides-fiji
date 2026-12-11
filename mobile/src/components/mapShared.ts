@@ -38,13 +38,21 @@ export const MAP_STYLE_URL =
   process.env.EXPO_PUBLIC_MAP_STYLE_URL === undefined
     ? "https://tiles.openfreemap.org/styles/liberty"
     : process.env.EXPO_PUBLIC_MAP_STYLE_URL;
+export const DARK_MAP_STYLE_URL =
+  process.env.EXPO_PUBLIC_MAP_DARK_STYLE_URL || "https://tiles.openfreemap.org/styles/dark";
 export const USE_VECTOR_BASEMAP = !!MAP_STYLE_URL && MAP_STYLE_URL !== "raster";
 
 export const TILE_URL_TEMPLATE =
   process.env.EXPO_PUBLIC_TILE_URL_TEMPLATE || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+export const DARK_TILE_URL_TEMPLATE =
+  process.env.EXPO_PUBLIC_DARK_TILE_URL_TEMPLATE ||
+  "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 export const TILE_ATTRIBUTION =
   process.env.EXPO_PUBLIC_TILE_ATTRIBUTION ||
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+export const DARK_TILE_ATTRIBUTION =
+  process.env.EXPO_PUBLIC_DARK_TILE_ATTRIBUTION ||
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
 export const ROUTE_COLOR = "#78B5A7";
 export const ROUTE_CASING = "#FFFFFF";
 export const ROUTE_SHADOW = "rgba(0,0,0,0.25)";
