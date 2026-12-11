@@ -610,7 +610,10 @@ async function clearEmergencyAlerts() {
   const button = document.getElementById('emergency-alert-clear');
   if (button) button.disabled = true;
   try {
-    const res = await fetch(`${API_URL}/api/admin/emergency-alerts/clear`, { method: 'POST' });
+    const res = await fetch(`${API_URL}/api/admin/emergency-alerts/clear`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${adminToken}` },
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
     await loadEmergencyAlerts();
