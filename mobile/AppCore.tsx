@@ -10,7 +10,8 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography } from "./src/theme";
+import { AppearanceMode, applyAppearance, colors, typography } from "./src/theme";
+import { loadAppearance, saveAppearance } from "./src/appearance";
 import { nativePlugin } from "./src/nativeBridge";
 import {
   getUser,
@@ -72,13 +73,24 @@ function TabBar({ active, onTab, isDriver }: { active: TabKey | null; onTab: (t:
   );
 }
 
-function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
+function ProfileScreen({
+  user,
+  appearance,
+  onAppearanceChange,
+  onLogout,
+}: {
+  user: User;
+  appearance: AppearanceMode;
+  onAppearanceChange: (mode: AppearanceMode) => Promise<void>;
+  onLogout: () => Promise<void>;
+}) {
   const insets = useSafeAreaInsets();
   const roleLabel = user.role === "driver" ? "Driver" : "Rider";
   const dp = user.driverProfile;
   const [appVersion, setAppVersion] = useState(Constants.expoConfig?.version ?? "Unknown");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [appearanceError, setAppearanceError] = useState("");
 
   async function handleLogout() {
     setLogoutBusy(true);
@@ -88,6 +100,15 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => Promise
     } catch (error) {
       setLogoutError(error instanceof Error ? error.message : "Could not sign out. Check your connection and try again.");
       setLogoutBusy(false);
+    }
+  }
+
+  async function handleAppearanceChange(mode: AppearanceMode) {
+    setAppearanceError("");
+    try {
+      await onAppearanceChange(mode);
+    } catch (error) {
+      setAppearanceError(error instanceof Error ? error.message : "Could not save your appearance setting.");
     }
   }
 
@@ -119,6 +140,31 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => Promise
         <Text style={styles.profileRole}>{roleLabel}</Text>
         <View style={styles.profilePhonePill}>
           <Text style={styles.profilePhone}>{user.phone}</Text>
+        </View>
+        <View style={styles.appearancePicker} accessibilityLabel="Appearance setting">
+          <Text style={styles.appearanceLabel}>Appearance</Text>
+          <View style={styles.appearanceOptions} accessibilityLabel="Choose light or dark mode">
+            {(["light", "dark"] as const).map((mode) => {
+              const selected = appearance === mode;
+              return (
+                <TouchableOpacity
+                  key={mode}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => handleAppearanceChange(mode)}
+                  style={[
+                    styles.appearanceOption,
+                    selected && styles.appearanceOptionSelected,
+                  ]}
+                >
+                  <Text style={[styles.appearanceOptionText, selected && styles.appearanceOptionTextSelected]}>
+                    {mode === "light" ? "☀️ Light" : "🌙 Dark"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          {appearanceError ? <Text style={{ color: colors.coral }}>{appearanceError}</Text> : null}
         </View>
       </View>
 
@@ -184,6 +230,22 @@ function Root({ Landing }: Props) {
   const [booted, setBooted] = useState(false);
   const [screen, setScreen] = useState<Screen>({ name: "login" });
   const [showLanding, setShowLanding] = useState(Boolean(Landing && Platform.OS === "web"));
+  const [appearance, setAppearance] = useState<AppearanceMode>("dark");
+
+  useEffect(() => {
+    loadAppearance().then((saved) => {
+      applyAppearance(saved);
+      setAppearance(saved);
+    }).catch((error) => {
+      console.warn("Could not load the saved appearance setting.", error);
+      applyAppearance("dark");
+    });
+  }, []);
+
+  async function changeAppearance(mode: AppearanceMode) {
+    await saveAppearance(mode);
+    setAppearance(mode);
+  }
 
   useEffect(() => {
     (async () => {
@@ -270,8 +332,8 @@ function Root({ Landing }: Props) {
   return (
     <View style={[styles.screen, { backgroundColor: colors.deep }]}>
       <StatusBar
-        barStyle={screen.name === "login" ? "light-content" : "light-content"}
-        backgroundColor={colors.deep}
+        barStyle={appearance === "dark" ? "light-content" : "dark-content"}
+        backgroundColor={appearance === "dark" ? "#111C2B" : "#F2F4EF"}
       />
       {!user || screen.name === "login" ? (
         showLanding && Landing ? (
@@ -306,7 +368,12 @@ function Root({ Landing }: Props) {
       ) : screen.name === "driver-meter" ? (
         null
       ) : screen.name === "profile" && user ? (
-        <ProfileScreen user={user} onLogout={logout} />
+        <ProfileScreen
+          user={user}
+          appearance={appearance}
+          onAppearanceChange={changeAppearance}
+          onLogout={logout}
+        />
       ) : null}
       {user?.role === "driver" && screen.name !== "login" ? (
         <View style={screen.name === "driver-meter" ? { flex: 1 } : { display: "none" }}>
@@ -369,6 +436,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   profilePhone: { color: colors.text, fontSize: typography.small },
+  appearancePicker: { marginTop: 18, alignItems: "center", gap: 8 },
+  appearanceLabel: { color: colors.textMuted, fontSize: typography.small, fontWeight: "700" },
+  appearanceOptions: {
+    flexDirection: "row",
+    padding: 4,
+    gap: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  appearanceOption: { minWidth: 104, alignItems: "center", paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10 },
+  appearanceOptionSelected: { backgroundColor: colors.ocean },
+  appearanceOptionText: { color: colors.textMuted, fontWeight: "700", fontSize: typography.small },
+  appearanceOptionTextSelected: { color: "#FFFFFF" },
   card: {
     backgroundColor: colors.card,
     borderWidth: 1,

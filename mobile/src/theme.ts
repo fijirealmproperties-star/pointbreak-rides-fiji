@@ -15,7 +15,41 @@ const DEFAULT_COLORS = {
   textMuted: "#B5AC9D",
 };
 
-export const colors = DEFAULT_COLORS;
+const LIGHT_COLORS: typeof DEFAULT_COLORS = {
+  ocean: "#21685F",
+  sky: "#3D8277",
+  sand: "#55635E",
+  sunset: "#9B6C2B",
+  coral: "#B34E43",
+  foam: "#FCFAF5",
+  deep: "#F2F4EF",
+  muted: "#77766F",
+  green: "#347A50",
+  amber: "#93651F",
+  card: "#FFFFFF",
+  border: "#D8DED8",
+  text: "#1C2A26",
+  textMuted: "#5B6963",
+};
+
+export type AppearanceMode = "light" | "dark";
+
+const cssColor = (name: keyof typeof DEFAULT_COLORS) =>
+  `var(--vitify-${name}, ${DEFAULT_COLORS[name]})`;
+
+export const colors = Object.fromEntries(
+  Object.keys(DEFAULT_COLORS).map((name) => [name, cssColor(name as keyof typeof DEFAULT_COLORS)])
+) as Record<keyof typeof DEFAULT_COLORS, string>;
+
+export function applyAppearance(mode: AppearanceMode) {
+  if (typeof document === "undefined") return;
+  const palette = mode === "light" ? LIGHT_COLORS : DEFAULT_COLORS;
+  Object.entries(palette).forEach(([name, value]) => {
+    document.documentElement.style.setProperty(`--vitify-${name}`, value);
+  });
+  document.documentElement.dataset.appearance = mode;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette.deep);
+}
 
 export const typography = {
   title: 26,
