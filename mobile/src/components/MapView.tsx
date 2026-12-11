@@ -2,14 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, StyleSheet, ViewStyle } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { colors } from "../theme";
+import { loadAppearance } from "../appearance";
 import {
   MapMarker,
   MapPoint,
   MapVehicle,
   MAP_STYLE_URL,
+  DARK_MAP_STYLE_URL,
   USE_VECTOR_BASEMAP,
   TILE_URL_TEMPLATE,
+  DARK_TILE_URL_TEMPLATE,
   TILE_ATTRIBUTION,
+  DARK_TILE_ATTRIBUTION,
   ROUTE_COLOR,
   ROUTE_CASING,
   ROUTE_SHADOW,
@@ -74,6 +78,8 @@ var map = null;
 var markerLayer = null;
 var routeLayer = null;
 var vehicleLayer = null;
+var basemapLayer = null;
+var darkMode = true;
 var programmatic = false;
 var userMoved = false;
 var lastCenter = null;
@@ -92,22 +98,7 @@ function initMap() {
     scrollWheelZoom: false,
     doubleClickZoom: true,
   });
-  if (${USE_VECTOR_BASEMAP ? "true" : "false"}) {
-    try {
-      L.maplibreGL({ style: ${JSON.stringify(MAP_STYLE_URL)} }).addTo(map);
-    } catch (e) {
-      // No WebGL on this device — fall back to the raster template.
-      L.tileLayer(${JSON.stringify(TILE_URL_TEMPLATE)}, {
-        maxZoom: 19,
-        attribution: ${JSON.stringify(TILE_ATTRIBUTION)},
-      }).addTo(map);
-    }
-  } else {
-    L.tileLayer(${JSON.stringify(TILE_URL_TEMPLATE)}, {
-      maxZoom: 19,
-      attribution: ${JSON.stringify(TILE_ATTRIBUTION)},
-    }).addTo(map);
-  }
+  setBasemap(true);
   map.setView([-18.1416, 178.4419], 12);
   markerLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
@@ -120,6 +111,32 @@ function initMap() {
       window.ReactNativeWebView.postMessage(JSON.stringify({ t: "map_click", lat: e.latlng.lat, lng: e.latlng.lng }));
     }
   });
+}
+
+function setBasemap(isDark) {
+  if (!map || darkMode === isDark && basemapLayer) return;
+  if (basemapLayer) map.removeLayer(basemapLayer);
+  darkMode = isDark;
+  if (${USE_VECTOR_BASEMAP ? "true" : "false"}) {
+    try {
+      basemapLayer = L.maplibreGL({
+        style: isDark
+          ? ${JSON.stringify(DARK_MAP_STYLE_URL)}
+          : ${JSON.stringify(MAP_STYLE_URL)}
+      }).addTo(map);
+      return;
+    } catch (e) {
+      // No WebGL on this device — fall back to the matching raster style.
+    }
+  }
+  basemapLayer = L.tileLayer(isDark
+    ? ${JSON.stringify(DARK_TILE_URL_TEMPLATE)}
+    : ${JSON.stringify(TILE_URL_TEMPLATE)}, {
+    maxZoom: 19,
+    attribution: isDark
+      ? ${JSON.stringify(DARK_TILE_ATTRIBUTION)}
+      : ${JSON.stringify(TILE_ATTRIBUTION)},
+  }).addTo(map);
 }
 
 function applyState(s) {
@@ -186,6 +203,9 @@ function applyState(s) {
 
 initMap();
 window.__pb_setState = applyState;
+window.__pb_setAppearance = function (mode) {
+  setBasemap(mode === "dark");
+};
 if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
   window.ReactNativeWebView.postMessage("ready");
 }
@@ -206,8 +226,22 @@ export default function MapView({
 }: Props) {
   const webRef = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
   const clickRef = useRef(onMapClick);
   clickRef.current = onMapClick;
+
+  useEffect(() => {
+    loadAppearance().then((mode) => setDarkMode(mode === "dark")).catch((error) => {
+      console.warn("Could not load the saved map appearance.", error);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !webRef.current) return;
+    webRef.current.injectJavaScript(
+      "window.__pb_setAppearance(" + JSON.stringify(darkMode ? "dark" : "light") + "); true;"
+    );
+  }, [darkMode, ready]);
 
   const payload = useMemo(
     () => mapStateFromProps({ center, zoom, markers, route, vehicle, vehicleAngle, pinMode: !!onMapClick, recenterToken }),

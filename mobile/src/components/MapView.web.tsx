@@ -5,14 +5,18 @@ import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@maplibre/maplibre-gl-leaflet";
 import { colors } from "../theme";
+import { loadAppearance } from "../appearance";
 import {
   MapMarker,
   MapPoint,
   MapVehicle,
   MAP_STYLE_URL,
+  DARK_MAP_STYLE_URL,
   USE_VECTOR_BASEMAP,
   TILE_URL_TEMPLATE,
+  DARK_TILE_URL_TEMPLATE,
   TILE_ATTRIBUTION,
+  DARK_TILE_ATTRIBUTION,
   ROUTE_COLOR,
   ROUTE_CASING,
   ROUTE_SHADOW,
@@ -48,6 +52,8 @@ type LayerBundle = {
 type MapRuntime = {
   map: L.Map;
   layers: LayerBundle;
+  basemap: L.Layer;
+  darkMode: boolean;
   move(fn: () => void): void;
   lastCenter: { lat: number; lng: number } | null;
   lastToken: number | null;
@@ -65,29 +71,32 @@ let mapSeq = 0;
 
 function initLeaflet(
   el: HTMLDivElement,
-  clickRef?: { current?: (p: MapPoint) => void }
+  clickRef: { current?: (p: MapPoint) => void } | undefined,
+  darkMode: boolean
 ): MapRuntime {
   const map = L.map(el, {
     zoomControl: false,
     attributionControl: true,
     scrollWheelZoom: true,
   });
-  const rasterBasemap = () =>
-    L.tileLayer(TILE_URL_TEMPLATE, {
-      maxZoom: 19,
-      attribution: TILE_ATTRIBUTION,
-    }).addTo(map);
+  const createBasemap = (isDark: boolean) => {
+    const rasterBasemap = () =>
+      L.tileLayer(isDark ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE, {
+        maxZoom: 19,
+        attribution: isDark ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
+      }).addTo(map);
 
-  if (USE_VECTOR_BASEMAP) {
-    try {
-      L.maplibreGL({ style: MAP_STYLE_URL }).addTo(map);
-    } catch {
-      // No WebGL (old browser, software rendering disabled) — use raster.
-      rasterBasemap();
+    if (USE_VECTOR_BASEMAP) {
+      try {
+        return L.maplibreGL({ style: isDark ? DARK_MAP_STYLE_URL : MAP_STYLE_URL }).addTo(map);
+      } catch {
+        // No WebGL (old browser, software rendering disabled) — use raster.
+        return rasterBasemap();
+      }
     }
-  } else {
-    rasterBasemap();
-  }
+    return rasterBasemap();
+  };
+  const basemap = createBasemap(darkMode);
   map.setView([-18.1416, 178.4419], 12);
   const layers: LayerBundle = {
     markers: L.layerGroup().addTo(map),
@@ -99,6 +108,8 @@ function initLeaflet(
   const rt: MapRuntime = {
     map,
     layers,
+    basemap,
+    darkMode,
     lastCenter: null,
     lastToken: null,
     userMoved: false,
@@ -128,6 +139,34 @@ function initLeaflet(
     }
   });
   return rt;
+}
+
+function updateBasemap(rt: MapRuntime, darkMode: boolean) {
+  if (rt.darkMode === darkMode) return;
+  rt.map.removeLayer(rt.basemap);
+  const styleUrl = darkMode ? DARK_MAP_STYLE_URL : MAP_STYLE_URL;
+  if (USE_VECTOR_BASEMAP) {
+    try {
+      rt.basemap = L.maplibreGL({ style: styleUrl }).addTo(rt.map);
+    } catch {
+      rt.basemap = L.tileLayer(
+        darkMode ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE,
+        {
+          maxZoom: 19,
+          attribution: darkMode ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
+        }
+      ).addTo(rt.map);
+    }
+  } else {
+    rt.basemap = L.tileLayer(
+      darkMode ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE,
+      {
+        maxZoom: 19,
+        attribution: darkMode ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
+      }
+    ).addTo(rt.map);
+  }
+  rt.darkMode = darkMode;
 }
 
 function applyState(rt: MapRuntime, s: MapState) {
@@ -268,10 +307,17 @@ export default function MapView({
   locateBottom = 12,
 }: Props) {
   const [domId] = useState(() => `pb-map-${++mapSeq}`);
+  const [darkMode, setDarkMode] = useState(true);
   const bundleRef = useRef<MapRuntime | null>(null);
   const clickRef = useRef(onMapClick);
   clickRef.current = onMapClick;
   const [_, force] = useState(0);
+
+  useEffect(() => {
+    loadAppearance().then((mode) => setDarkMode(mode === "dark")).catch((error) => {
+      console.warn("Could not load the saved map appearance.", error);
+    });
+  }, []);
 
   useEffect(() => {
     let raf = 0;
@@ -285,7 +331,7 @@ export default function MapView({
       const el = document.getElementById(domId) as HTMLDivElement | null;
       if (!el || el.clientWidth === 0) return false;
       try {
-        bundleRef.current = initLeaflet(el, clickRef);
+        bundleRef.current = initLeaflet(el, clickRef, darkMode);
         force((n) => n + 1);
       } catch (err) {
         // WebGL unavailable / style failed to load — keep the app usable.
@@ -309,7 +355,7 @@ export default function MapView({
         bundleRef.current = null;
       }
     };
-  }, [domId]);
+  }, [domId, darkMode]);
 
   const payload = useMemo(
     () => mapStateFromProps({ center, zoom, markers, route, vehicle, vehicleAngle, pinMode: !!onMapClick, recenterToken }),
