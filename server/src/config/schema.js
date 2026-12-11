@@ -225,6 +225,8 @@ COMMIT;
   ensureColumn(db, 'users', 'email_verified', 'INTEGER DEFAULT 0');
   ensureColumn(db, 'users', 'suspended_reason', 'TEXT');
   ensureColumn(db, 'users', 'suspended_at', 'TEXT');
+  ensureColumn(db, 'emergency_alerts', 'cleared_at', 'TEXT');
+  ensureColumn(db, 'driver_sos_alerts', 'cleared_at', 'TEXT');
   ensureColumn(db, 'roadside_trips', 'status', "TEXT DEFAULT 'finished'");
   ensureColumn(db, 'roadside_trips', 'ended_at', 'TEXT');
   ensureColumn(db, 'roadside_trips', 'receipt_email', 'TEXT');

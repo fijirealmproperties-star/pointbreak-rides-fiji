@@ -501,8 +501,13 @@
       <div>
         <h2 id="emergency-alert-heading">🚨 Emergency alerts</h2>
         <p class="admin-hint">Private alerts sent by drivers, including both rider and driver contact details.</p>
+        <p class="admin-hint" id="emergency-sound-status" role="status">Enable sound to hear new SOS alerts.</p>
       </div>
-      <span class="register-status" id="emergency-alert-count" role="status" aria-live="polite">Loading…</span>
+      <div class="emergency-alert-actions">
+        <button class="emergency-alert-button" id="emergency-sound-enable" type="button" onclick="enableEmergencySound()">Enable SOS sound</button>
+        <button class="emergency-alert-button emergency-alert-clear" id="emergency-alert-clear" type="button" onclick="clearEmergencyAlerts()" disabled>Clear alerts</button>
+        <span class="register-status" id="emergency-alert-count" role="status" aria-live="polite">Loading…</span>
+      </div>
     </div>
     <div id="emergency-alert-list" class="emergency-alert-list" aria-live="polite"><p class="empty">Loading emergency alerts…</p></div>
   </section>

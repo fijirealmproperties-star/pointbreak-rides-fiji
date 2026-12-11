@@ -161,12 +161,12 @@ module.exports = (db, matchingEngine, io) => {
           SELECT id, 'emergency' AS alert_type, ride_id, driver_id, driver_name, driver_phone,
                  vehicle_model, license_plate, rider_id, rider_name, rider_phone, pickup_place,
                  dropoff_place, ride_status, driver_lat, driver_lng, created_at
-          FROM emergency_alerts
+          FROM emergency_alerts WHERE cleared_at IS NULL
           UNION ALL
           SELECT id, 'sos' AS alert_type, ride_id, driver_id, driver_name, driver_phone,
                  vehicle_model, license_plate, rider_id, rider_name, rider_phone, pickup_place,
                  dropoff_place, ride_status, driver_lat, driver_lng, created_at
-          FROM driver_sos_alerts
+          FROM driver_sos_alerts WHERE cleared_at IS NULL
         )
         ORDER BY created_at DESC LIMIT 50
       `).all();
@@ -174,6 +174,17 @@ module.exports = (db, matchingEngine, io) => {
     } catch (error) {
       console.error('[admin] emergency alerts could not be loaded:', error.message);
       res.status(500).json({ error: 'Could not load emergency alerts' });
+    }
+  });
+
+  router.post('/emergency-alerts/clear', (req, res) => {
+    try {
+      const emergencies = db.prepare("UPDATE emergency_alerts SET cleared_at=datetime('now') WHERE cleared_at IS NULL").run();
+      const sos = db.prepare("UPDATE driver_sos_alerts SET cleared_at=datetime('now') WHERE cleared_at IS NULL").run();
+      res.json({ ok: true, cleared: (emergencies.changes || 0) + (sos.changes || 0) });
+    } catch (error) {
+      console.error('[admin] emergency alerts could not be cleared:', error.message);
+      res.status(500).json({ error: 'Could not clear emergency alerts' });
     }
   });
 
