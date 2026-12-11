@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Animated,
   Modal,
+  PanResponder,
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +22,7 @@ import { bearing, haversine } from "../geo";
 import { confirmAsync } from "../confirm";
 
 const USE_NATIVE_ANIMATION_DRIVER = Platform.OS !== "web";
+const METER_SHEET_PEEK_HEIGHT = 64;
 
 type Props = {
   rideId: string;
@@ -130,7 +132,39 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   const [noticeNow, setNoticeNow] = useState(() => Date.now());
   const [arrivalAlertVisible, setArrivalAlertVisible] = useState(false);
   const farePulse = useRef(new Animated.Value(0)).current;
+  const meterSheetY = useRef(new Animated.Value(0)).current;
+  const meterSheetHeight = useRef(0);
+  const meterSheetCollapsedRef = useRef(false);
+  const [meterSheetCollapsed, setMeterSheetCollapsed] = useState(false);
   const mountedRef = useRef(true);
+  const slideMeterSheet = (collapsed: boolean) => {
+    meterSheetCollapsedRef.current = collapsed;
+    setMeterSheetCollapsed(collapsed);
+    Animated.timing(meterSheetY, {
+      toValue: collapsed ? Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT) : 0,
+      duration: 220,
+      useNativeDriver: false,
+    }).start();
+  };
+  const meterSheetPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderMove: (_, gesture) => {
+        const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
+        const base = meterSheetCollapsedRef.current ? max : 0;
+        meterSheetY.setValue(Math.min(max, Math.max(0, base + gesture.dy)));
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
+        if (Math.abs(gesture.dy) < 6) {
+          slideMeterSheet(!meterSheetCollapsedRef.current);
+        } else {
+          slideMeterSheet(gesture.dy > max / 3 || gesture.vy > 0.5);
+        }
+      },
+    })
+  ).current;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -204,6 +238,20 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
 
   const status = ride?.status || "requested";
   const meterStartedAt = parseServerDate(ride?.meter_started_at)?.getTime();
+  useEffect(() => {
+    if (status === "in_progress") return;
+    meterSheetCollapsedRef.current = false;
+    setMeterSheetCollapsed(false);
+    meterSheetY.setValue(0);
+  }, [status, meterSheetY]);
+
+  function onMeterSheetLayout(height: number) {
+    meterSheetHeight.current = height;
+    if (meterSheetCollapsedRef.current) {
+      meterSheetY.setValue(Math.max(0, height - METER_SHEET_PEEK_HEIGHT));
+    }
+  }
+
   useEffect(() => {
     if (status === "arrived") setArrivalAlertVisible(true);
   }, [rideId, status]);
@@ -375,7 +423,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
       {status === "completed" ? null : (
         <>
           <MapView
-            style={{ flex: 1 }}
+            style={status === "in_progress" ? StyleSheet.absoluteFill : { flex: 1 }}
             center={mapCenter}
             zoom={0.04}
             markers={markers}
@@ -391,7 +439,32 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
           </View>
         </>
       )}
-      <View style={[styles.card, status === "completed" && styles.completedCard]}>
+      <Animated.View
+        onLayout={(event) => {
+          if (status === "in_progress") onMeterSheetLayout(event.nativeEvent.layout.height);
+        }}
+        style={[
+          styles.card,
+          status === "completed" && styles.completedCard,
+          status === "in_progress" && styles.meterSheet,
+          status === "in_progress" && { transform: [{ translateY: meterSheetY }] },
+        ]}
+      >
+        {status === "in_progress" ? (
+          <View
+            style={styles.meterSheetGrabHit}
+            accessibilityRole="button"
+            accessibilityLabel={meterSheetCollapsed ? "Show trip meter" : "Drag down to view the full map"}
+            accessibilityHint="Swipe down to expand the map or swipe up to show trip details"
+            onAccessibilityTap={() => slideMeterSheet(!meterSheetCollapsedRef.current)}
+            {...meterSheetPan.panHandlers}
+          >
+            <View style={styles.meterSheetGrabber} />
+            <Text style={styles.meterSheetHint}>
+              {meterSheetCollapsed ? "Swipe up to view trip meter" : "Swipe down for full map"}
+            </Text>
+          </View>
+        ) : null}
         {status === "requested" || status === "searching" ? (
           ride.driver_name ? (
             <View style={styles.statusBlock}>
@@ -555,7 +628,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
             <Text style={styles.cancelBtnText}>{cancelBusy ? "Cancelling…" : "Cancel ride"}</Text>
           </TouchableOpacity>
         ) : null}
-      </View>
+      </Animated.View>
       <Modal
         visible={arrivalAlertVisible}
         transparent
@@ -714,6 +787,38 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: 18,
     paddingBottom: 14,
+  },
+  meterSheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 2,
+    elevation: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+  },
+  meterSheetGrabHit: {
+    alignItems: "center",
+    paddingTop: 2,
+    paddingBottom: 10,
+    marginTop: -4,
+    cursor: "grab" as any,
+  },
+  meterSheetGrabber: {
+    width: 42,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.textMuted,
+    opacity: 0.7,
+  },
+  meterSheetHint: {
+    color: colors.textMuted,
+    fontSize: typography.tiny,
+    fontWeight: "700",
+    marginTop: 6,
   },
   completedCard: {
     flex: 1,
