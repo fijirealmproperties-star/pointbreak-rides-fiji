@@ -125,6 +125,19 @@ test('admin can create a rider who can log in with phone and password', async (t
   assert.equal(identify(deviceA).ok, true);
   assert.equal(identify(deviceB).code, 'ACCOUNT_DEVICE_BOUND');
 
+  const wrongDeviceLogout = await post('/auth/logout', {}, login.body.accessToken, deviceB);
+  assert.equal(wrongDeviceLogout.status, 403);
+  assert.equal(db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get(saved.id).device_id, deviceA);
+
+  const signedOut = await post('/auth/logout', {}, login.body.accessToken, deviceA);
+  assert.equal(signedOut.status, 200);
+  assert.equal(db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get(saved.id), undefined);
+
+  const nextDeviceLogin = await post('/auth/login', { phone: saved.phone, password: input.password }, undefined, deviceB);
+  assert.equal(nextDeviceLogin.status, 200);
+  assert.equal((await get('/private', login.body.accessToken, deviceA)).status, 403);
+  assert.equal((await get('/private', nextDeviceLogin.body.accessToken, deviceB)).status, 200);
+
   db.prepare('INSERT INTO users (id,name,phone,password_hash,role) VALUES (?,?,?,?,?)')
     .run('legacy-id', 'Legacy Rider', '+6797654321', 'unused', 'rider');
   const legacyToken = generateTokens('legacy-id', 'rider').accessToken;
