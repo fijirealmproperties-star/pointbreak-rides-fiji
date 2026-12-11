@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Animated,
+  PanResponder,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, typography, fmtFare, fmtKm, fmtDuration } from "../theme";
@@ -25,6 +26,7 @@ type Props = {
 const REROUTE_MOVE_M = 60;
 const REROUTE_MIN_GAP_MS = 6000;
 const OFF_ROUTE_M = 35;
+const METER_SHEET_PEEK_HEIGHT = 64;
 
 // Distance (m) from a point to the nearest segment of the route.
 function distanceToRouteM(path: MapPoint[], lat: number, lng: number): number {
@@ -63,10 +65,42 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   const [emergencyBusy, setEmergencyBusy] = useState(false);
   const [emergencySent, setEmergencySent] = useState(false);
   const [emergencyError, setEmergencyError] = useState("");
+  const meterSheetY = useRef(new Animated.Value(0)).current;
+  const meterSheetHeight = useRef(0);
+  const meterSheetCollapsedRef = useRef(false);
+  const [meterSheetCollapsed, setMeterSheetCollapsed] = useState(false);
   const mountedRef = useRef(true);
   const rerouteRef = useRef<{ lat: number; lng: number; at: number; busy: boolean; status: string } | null>(null);
   const liveRouteRef = useRef<MapPoint[] | null>(null);
   liveRouteRef.current = liveRoute;
+  const slideMeterSheet = (collapsed: boolean) => {
+    meterSheetCollapsedRef.current = collapsed;
+    setMeterSheetCollapsed(collapsed);
+    Animated.timing(meterSheetY, {
+      toValue: collapsed ? Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT) : 0,
+      duration: 220,
+      useNativeDriver: false,
+    }).start();
+  };
+  const meterSheetPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderMove: (_, gesture) => {
+        const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
+        const base = meterSheetCollapsedRef.current ? max : 0;
+        meterSheetY.setValue(Math.min(max, Math.max(0, base + gesture.dy)));
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
+        if (Math.abs(gesture.dy) < 6) {
+          slideMeterSheet(!meterSheetCollapsedRef.current);
+        } else {
+          slideMeterSheet(gesture.dy > max / 3 || gesture.vy > 0.5);
+        }
+      },
+    })
+  ).current;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -154,6 +188,20 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }, [rideId]);
 
   const status = ride?.status || "accepted";
+
+  useEffect(() => {
+    if (status === "in_progress") return;
+    meterSheetCollapsedRef.current = false;
+    setMeterSheetCollapsed(false);
+    meterSheetY.setValue(0);
+  }, [status, meterSheetY]);
+
+  function onMeterSheetLayout(height: number) {
+    meterSheetHeight.current = height;
+    if (meterSheetCollapsedRef.current) {
+      meterSheetY.setValue(Math.max(0, height - METER_SHEET_PEEK_HEIGHT));
+    }
+  }
 
   useEffect(() => {
     if (status !== "completed" || ride?.rating != null) return;
@@ -384,7 +432,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   return (
     <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
       <MapView
-        style={{ flex: 1 }}
+        style={status === "in_progress" ? StyleSheet.absoluteFill : { flex: 1 }}
         center={mapCenter}
         zoom={mapZoom}
         markers={markers}
@@ -399,8 +447,45 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
           {" · "}{fmtKm(ride.distance_km)} trip
         </Text>
       </View>
+      {status === "in_progress" && meterSheetCollapsed ? (
+        <TouchableOpacity
+          style={styles.mapEmergencyBtn}
+          onPress={sendEmergencyAlert}
+          disabled={emergencyBusy || emergencySent}
+          accessibilityRole="button"
+          accessibilityLabel="Send emergency alert to admin"
+        >
+          <Text style={styles.mapEmergencyBtnText}>
+            {emergencySent ? "ALERT SENT" : emergencyBusy ? "SENDING…" : "🚨 SOS"}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
 
-      <View style={styles.card}>
+      <Animated.View
+        onLayout={(event) => {
+          if (status === "in_progress") onMeterSheetLayout(event.nativeEvent.layout.height);
+        }}
+        style={[
+          styles.card,
+          status === "in_progress" && styles.meterSheet,
+          status === "in_progress" && { transform: [{ translateY: meterSheetY }] },
+        ]}
+      >
+        {status === "in_progress" ? (
+          <View
+            style={styles.meterSheetGrabHit}
+            accessibilityRole="button"
+            accessibilityLabel={meterSheetCollapsed ? "Show trip controls and meter" : "Drag down to view the full map"}
+            accessibilityHint="Swipe down to expand the map or swipe up to show trip controls"
+            onAccessibilityTap={() => slideMeterSheet(!meterSheetCollapsedRef.current)}
+            {...meterSheetPan.panHandlers}
+          >
+            <View style={styles.meterSheetGrabber} />
+            <Text style={styles.meterSheetHint}>
+              {meterSheetCollapsed ? "Swipe up to view trip controls" : "Swipe down for full map"}
+            </Text>
+          </View>
+        ) : null}
         {status === "completed" ? (
           <View style={styles.completeBlock}>
             <Text style={styles.completeEmoji}>🌊</Text>
@@ -573,7 +658,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
             </View>
           </>
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -592,6 +677,20 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   mapAttributionText: { color: colors.textMuted, fontSize: typography.tiny },
+  mapEmergencyBtn: {
+    position: "absolute",
+    top: 88,
+    right: 14,
+    zIndex: 2,
+    elevation: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    backgroundColor: colors.coral,
+  },
+  mapEmergencyBtnText: { color: "#fff", fontSize: typography.tiny, fontWeight: "900", letterSpacing: 0.4 },
   card: {
     backgroundColor: colors.card,
     borderTopLeftRadius: 24,
@@ -600,6 +699,38 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderColor: colors.border,
     padding: 18,
+  },
+  meterSheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 2,
+    elevation: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+  },
+  meterSheetGrabHit: {
+    alignItems: "center",
+    paddingTop: 2,
+    paddingBottom: 10,
+    marginTop: -4,
+    cursor: "grab" as any,
+  },
+  meterSheetGrabber: {
+    width: 42,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.textMuted,
+    opacity: 0.7,
+  },
+  meterSheetHint: {
+    color: colors.textMuted,
+    fontSize: typography.tiny,
+    fontWeight: "700",
+    marginTop: 6,
   },
   modeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   modeTitle: { color: colors.text, fontSize: typography.subtitle, fontWeight: "800", flexShrink: 1 },
