@@ -6,6 +6,7 @@ const { loginLimiter } = require('../middleware/rateLimiter');
 const { normEmail, validEmail, mailConfigured, issueCode, checkCode } = require('../verify');
 const { sendPush } = require('../push');
 const { checkDeviceBinding, requestDeviceId } = require('../device-binding');
+const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -55,6 +56,14 @@ module.exports = (db) => {
     }
     return { user: payload, ...generateTokens(user.id, user.role, deviceId) };
   };
+
+  router.post('/logout', requireAuth, (req, res) => {
+    if (req.user.role === 'rider' || req.user.role === 'driver') {
+      db.prepare('DELETE FROM account_devices WHERE user_id=? AND device_id=?')
+        .run(req.user.userId, requestDeviceId(req));
+    }
+    res.json({ ok: true });
+  });
 
   router.post('/register', loginLimiter, async (req, res) => {
     try {
@@ -217,7 +226,7 @@ module.exports = (db) => {
         const binding = checkDeviceBinding(db, user.id, deviceId, { allowLegacy: true });
         if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
           const error = binding.ok
-            ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.' }
+            ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is signed in on another device. Sign out there first, then try again. If you no longer have that device, email pointbreakfj@gmail.com to request a device reset.' }
             : binding;
           return res.status(error.code === 'ACCOUNT_DEVICE_BOUND' ? 409 : 400).json({ error: error.error, code: error.code });
         }

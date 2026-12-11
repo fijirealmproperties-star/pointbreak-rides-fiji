@@ -19,6 +19,7 @@ import {
   getRefreshToken,
   isTokenExpired,
   refreshAccessToken,
+  signOut,
   setOnUnauthorized,
   User,
   dropSessionOnlyLogin,
@@ -71,11 +72,24 @@ function TabBar({ active, onTab, isDriver }: { active: TabKey | null; onTab: (t:
   );
 }
 
-function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void }) {
+function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
   const insets = useSafeAreaInsets();
   const roleLabel = user.role === "driver" ? "Driver" : "Rider";
   const dp = user.driverProfile;
   const [appVersion, setAppVersion] = useState(Constants.expoConfig?.version ?? "Unknown");
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  async function handleLogout() {
+    setLogoutBusy(true);
+    setLogoutError("");
+    try {
+      await onLogout();
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : "Could not sign out. Check your connection and try again.");
+      setLogoutBusy(false);
+    }
+  }
 
   useEffect(() => {
     const app = nativePlugin("App");
@@ -156,8 +170,9 @@ function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void })
 
       <UpdateButton />
 
-      <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-        <Text style={styles.logoutText}>Logout</Text>
+      {logoutError ? <Text style={{ color: colors.coral, textAlign: "center" }}>{logoutError}</Text> : null}
+      <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} disabled={logoutBusy}>
+        <Text style={styles.logoutText}>{logoutBusy ? "Signing out…" : "Logout"}</Text>
       </TouchableOpacity>
       <Text style={styles.surfTag}>Version {appVersion}</Text>
     </ScrollView>
@@ -222,7 +237,7 @@ function Root({ Landing }: Props) {
   }
 
   async function logout() {
-    await clearAuth();
+    await signOut();
     disconnectSocket();
     setUser(null);
     setScreen({ name: "login" });

@@ -137,10 +137,12 @@ export async function dropSessionOnlyLogin(): Promise<boolean> {
   try {
     if (typeof sessionStorage === "undefined") return false;
     if ((await AsyncStorage.getItem(KEEP_KEY)) === "0" && !sessionStorage.getItem("pb_sess")) {
-      await clearAuth();
+      await signOut();
       return true;
     }
-  } catch {}
+  } catch (error) {
+    console.warn("Could not release the signed-in device for this session.", error);
+  }
   return false;
 }
 
@@ -291,6 +293,16 @@ export async function api<T = any>(
     throw err;
   }
   return data as T;
+}
+
+export async function signOut(): Promise<void> {
+  const token = await getValidToken();
+  if (token) {
+    await api("/auth/logout", { method: "POST" });
+  } else if (await getRefreshToken()) {
+    throw new Error("Could not contact the ride service to sign out. Check your connection and try again.");
+  }
+  await clearAuth();
 }
 
 export function parsePath(path_json?: string | Array<{ lat: number; lng: number }> | null): Array<{ lat: number; lng: number }> {

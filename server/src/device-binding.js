@@ -11,7 +11,7 @@ const DEVICE_ERRORS = {
   },
   bound: {
     code: 'ACCOUNT_DEVICE_BOUND',
-    error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.',
+    error: 'This account is signed in on another device. Sign out there first, then try again. If you no longer have that device, email pointbreakfj@gmail.com to request a device reset.',
   },
 };
 

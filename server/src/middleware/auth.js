@@ -20,7 +20,7 @@ const requireAuth = (req, res, next) => {
     const binding = checkDeviceBinding(db, decoded.userId, deviceId, { allowLegacy: true });
     if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
       const error = binding.ok
-        ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.' }
+        ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is signed in on another device. Sign out there first, then try again. If you no longer have that device, email pointbreakfj@gmail.com to request a device reset.' }
         : binding;
       return res.status(403).json({ error: error.error, code: error.code });
     }
