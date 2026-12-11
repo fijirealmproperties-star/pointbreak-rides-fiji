@@ -9,6 +9,11 @@ let drivers = [];
 let liveRiders = [];
 let guestBookings = [];
 let emergencyAlerts = [];
+let seenEmergencyAlertIds = new Set();
+let hasLoadedEmergencyAlerts = false;
+let emergencyAlertsLoading = false;
+let emergencyAudioContext = null;
+let emergencyAudioEnabled = false;
 let websiteContent = null;
 let websitePosts = [];
 let websiteMedia = [];
@@ -428,6 +433,7 @@ async function changeWebsiteAdminPassword() {
 }
 
 async function adminLogin() {
+  enableEmergencySound();
   const phone = document.getElementById('adm-phone').value.trim();
   const password = document.getElementById('adm-password').value;
   const status = document.getElementById('admin-status');
@@ -494,9 +500,11 @@ async function loadNotices() {
 function renderEmergencyAlerts() {
   const box = document.getElementById('emergency-alert-list');
   const count = document.getElementById('emergency-alert-count');
+  const clearButton = document.getElementById('emergency-alert-clear');
   if (!box) return;
   const alerts = Array.isArray(emergencyAlerts) ? emergencyAlerts : [];
   if (count) count.textContent = alerts.length ? `${alerts.length} recent` : 'No alerts';
+  if (clearButton) clearButton.disabled = alerts.length === 0;
   if (!alerts.length) {
     box.innerHTML = '<p class="empty">No emergency alerts received.</p>';
     return;
@@ -529,20 +537,86 @@ function renderEmergencyAlerts() {
   }).join('');
 }
 
+function playEmergencyAlertSound() {
+  if (!emergencyAudioEnabled || !emergencyAudioContext) return;
+  const ctx = emergencyAudioContext;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  const now = ctx.currentTime;
+  [880, 660, 880, 660, 880, 660].forEach((frequency, index) => {
+    const start = now + index * 0.2;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.17);
+  });
+}
+
+function enableEmergencySound() {
+  const status = document.getElementById('emergency-sound-status');
+  const button = document.getElementById('emergency-sound-enable');
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Audio is not supported by this browser.');
+    emergencyAudioContext = emergencyAudioContext || new AudioContextClass();
+    emergencyAudioContext.resume().then(() => {
+      emergencyAudioEnabled = true;
+      if (status) status.textContent = 'SOS sound is enabled for new driver alerts.';
+      if (button) button.textContent = 'SOS sound enabled';
+    }).catch(() => {
+      if (status) status.textContent = 'Could not enable alert sound. Check your browser audio settings.';
+    });
+  } catch (error) {
+    if (status) status.textContent = error.message || 'Could not enable alert sound.';
+  }
+}
+
 async function loadEmergencyAlerts() {
-  if (!adminToken) return;
+  if (!adminToken || emergencyAlertsLoading) return;
   const count = document.getElementById('emergency-alert-count');
+  emergencyAlertsLoading = true;
   try {
     const res = await fetch(`${API_URL}/api/admin/emergency-alerts`, {
       headers: { 'Authorization': `Bearer ${adminToken}` },
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
-    emergencyAlerts = Array.isArray(data.alerts) ? data.alerts : [];
+    const nextAlerts = Array.isArray(data.alerts) ? data.alerts : [];
+    const newSosAlert = hasLoadedEmergencyAlerts && nextAlerts.some((alert) =>
+      alert.alert_type === 'sos' && !seenEmergencyAlertIds.has(alert.id)
+    );
+    nextAlerts.forEach((alert) => seenEmergencyAlertIds.add(alert.id));
+    if (newSosAlert) playEmergencyAlertSound();
+    emergencyAlerts = nextAlerts;
+    hasLoadedEmergencyAlerts = true;
     renderEmergencyAlerts();
   } catch (error) {
     if (count) count.textContent = 'Could not refresh';
     console.warn('Could not refresh emergency alerts:', error.message);
+  } finally {
+    emergencyAlertsLoading = false;
+  }
+}
+
+async function clearEmergencyAlerts() {
+  if (!adminToken || !emergencyAlerts.length) return;
+  if (!confirm('Clear all active emergency alerts from the dashboard? They will remain in the records.')) return;
+  const button = document.getElementById('emergency-alert-clear');
+  if (button) button.disabled = true;
+  try {
+    const res = await fetch(`${API_URL}/api/admin/emergency-alerts/clear`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+    await loadEmergencyAlerts();
+  } catch (error) {
+    if (button) button.disabled = false;
+    alert(error.message || 'Could not clear emergency alerts');
   }
 }
 

@@ -195,4 +195,13 @@ test('active driver emergency alerts notify admins with private driver and rider
   assert.equal(sosAlert.rider_name, null);
   assert.equal(sosAlert.driver_lat, -18.12);
   assert.equal(sosAlert.driver_lng, 178.46);
+
+  assert.equal((await request(base, '/admin/emergency-alerts/clear', { method: 'POST', token: rider })).status, 403);
+  const cleared = await request(base, '/admin/emergency-alerts/clear', { method: 'POST', token: admin });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.cleared, 2);
+  const activeAlerts = await request(base, '/admin/emergency-alerts', { token: admin });
+  assert.equal(activeAlerts.body.alerts.length, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM emergency_alerts WHERE cleared_at IS NOT NULL').get().count, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM driver_sos_alerts WHERE cleared_at IS NOT NULL').get().count, 1);
 });

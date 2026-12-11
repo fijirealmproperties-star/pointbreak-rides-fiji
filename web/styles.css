@@ -697,6 +697,46 @@ main {
   align-items: flex-start;
 }
 
+.emergency-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.emergency-alert-actions .register-status {
+  min-width: 72px;
+  text-align: right;
+}
+
+.emergency-alert-button {
+  min-height: 36px;
+  padding: 6px 12px;
+  color: var(--text-primary);
+  background: var(--bg-card-hover);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.emergency-alert-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.emergency-alert-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.emergency-alert-clear {
+  color: #fff;
+  background: #8f2525;
+  border-color: var(--red);
+}
+
 .emergency-alert-section h2 {
   color: var(--red);
 }
