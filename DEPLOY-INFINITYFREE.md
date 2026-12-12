@@ -1,5 +1,41 @@
 # InfinityFree static web preview
 
+This guide covers the public website only. For the Android app update path,
+use the separate app-only instructions below; do not upload Android update
+files into the website root or replace the public site.
+
+## Upload an Android app update only
+
+The Android build workflow continues publishing each signed APK to the
+`apk-latest` GitHub Release. To also serve updates from InfinityFree, create a
+folder such as `htdocs/app/` in File Manager and set the repository variable
+`APK_UPDATE_MANIFEST_URL` to the public HTTPS URL of
+`apk-update.json` in that folder (for example,
+`https://your-domain.example/app/apk-update.json`). The Android build workflow
+embeds this URL in new APKs. If the variable is unset, Android app updates
+continue checking GitHub Releases directly.
+
+After downloading `pointbreak.apk` from the latest GitHub Release, package it
+for upload from the repository root:
+
+```powershell
+npm --prefix mobile run package:infinityfree-apk -- .\pointbreak.apk 30824 3.8.4+20
+```
+
+Replace the version code and name with the values in the release notes. The
+script creates `mobile/dist-app-update.zip`, containing only `pointbreak.apk`
+and `apk-update.json` (and an unpacked staging folder with those same files).
+Upload and extract the ZIP inside `htdocs/app/`; keep the manifest and APK
+together so its relative download URL resolves. The package does not contain
+or modify the public website.
+
+Only set `APK_UPDATE_MANIFEST_URL` after verifying that its HTTPS endpoint
+returns plain JSON to the app (not a browser challenge or HTML page). Apps
+already installed before the manifest URL was configured keep using the GitHub
+Releases fallback. New APKs built after setting the repository variable check
+the InfinityFree manifest first and fall back to GitHub if it is missing or
+unavailable.
+
 InfinityFree can host the exported passenger/driver web client, but it cannot
 run this repository's Node.js API or Socket.IO ride-matching service. This is
 therefore only a static front end: sign-in, booking, live driver matching, and

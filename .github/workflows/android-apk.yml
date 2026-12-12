@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       EXPO_PUBLIC_API_URL: https://pointbreak-rides-fiji-production.up.railway.app
+      EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL: ${{ vars.APK_UPDATE_MANIFEST_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

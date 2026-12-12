@@ -435,7 +435,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   const sc = statusColor(status);
 
   return (
-    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.screen, status !== "in_progress" && { paddingBottom: insets.bottom }]}>
       {status === "completed" ? null : (
         <>
           <MapView
@@ -463,6 +463,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
           styles.card,
           status === "completed" && styles.completedCard,
           status === "in_progress" && styles.meterSheet,
+          status === "in_progress" && { paddingBottom: insets.bottom + 14 },
           status === "in_progress" && { transform: [{ translateY: meterSheetY }] },
         ]}
       >

@@ -58,6 +58,32 @@ test("rejects releases without valid version metadata or the trusted APK asset",
   })), null);
 });
 
+test("parses secure app-hosted update manifests with relative APK URLs", () => {
+  const { parseApkUpdateManifest } = load();
+  assert.deepEqual(
+    parseApkUpdateManifest({
+      versionCode: 30824,
+      versionName: "3.8.4+20",
+      downloadUrl: "pointbreak.apk",
+    }, "https://rides.example.test/app/apk-update.json"),
+    {
+      versionCode: 30824,
+      versionName: "3.8.4+20",
+      downloadUrl: "https://rides.example.test/app/pointbreak.apk",
+    }
+  );
+  assert.equal(parseApkUpdateManifest({
+    versionCode: 30824,
+    versionName: "3.8.4+20",
+    downloadUrl: "http://rides.example.test/pointbreak.apk",
+  }, "https://rides.example.test/app/apk-update.json"), null);
+  assert.equal(parseApkUpdateManifest({
+    versionCode: 30824,
+    versionName: "latest",
+    downloadUrl: "pointbreak.apk",
+  }, "https://rides.example.test/app/apk-update.json"), null);
+});
+
 test("parses the installed build code returned by the native Capacitor App plugin", () => {
   const { parseInstalledVersionCode } = load();
   assert.equal(parseInstalledVersionCode("30885"), 30885);
@@ -98,6 +124,87 @@ test("checks updates against the installed build reported by Capacitor App", asy
   assert.equal(infoCalls, 1);
   assert.equal(requestCalls, 1);
   assert.equal(update.versionCode, 30886);
+});
+
+test("uses a newer InfinityFree manifest before the GitHub release fallback", async (t) => {
+  const original = globalThis.Capacitor;
+  const originalManifestUrl = process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL;
+  const requests = [];
+  process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL = "https://rides.example.test/app/apk-update.json";
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    getPlatform: () => "android",
+    Plugins: {
+      App: { getInfo: async () => ({ build: "30885" }) },
+      CapacitorHttp: {
+        get: async ({ url }) => {
+          requests.push(url);
+          return {
+            status: 200,
+            data: {
+              versionCode: 30886,
+              versionName: "3.8.4+82",
+              downloadUrl: "pointbreak.apk",
+            },
+          };
+        },
+      },
+    },
+  };
+  t.after(() => {
+    globalThis.Capacitor = original;
+    if (originalManifestUrl === undefined) delete process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL;
+    else process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL = originalManifestUrl;
+  });
+
+  const apkUpdate = loadModule("apkUpdate", {
+    "./apkRelease": loadModule("apkRelease"),
+    "./nativeBridge": loadModule("nativeBridge"),
+    "./meterActivity": { isMeterActive: () => false },
+  });
+  const update = await apkUpdate.checkForApkUpdate();
+  assert.equal(update.downloadUrl, "https://rides.example.test/app/pointbreak.apk");
+  assert.deepEqual(requests, ["https://rides.example.test/app/apk-update.json"]);
+});
+
+test("falls back to the GitHub release if the configured update manifest is unavailable", async (t) => {
+  const original = globalThis.Capacitor;
+  const originalManifestUrl = process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL;
+  const requests = [];
+  process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL = "https://rides.example.test/app/apk-update.json";
+  globalThis.Capacitor = {
+    isNativePlatform: () => true,
+    getPlatform: () => "android",
+    Plugins: {
+      App: { getInfo: async () => ({ build: "30885" }) },
+      CapacitorHttp: {
+        get: async ({ url }) => {
+          requests.push(url);
+          if (url === process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL) {
+            return { status: 404, data: "" };
+          }
+          return { status: 200, data: release({ body: "versionName: 3.8.4+82\nversionCode: 30886" }) };
+        },
+      },
+    },
+  };
+  t.after(() => {
+    globalThis.Capacitor = original;
+    if (originalManifestUrl === undefined) delete process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL;
+    else process.env.EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL = originalManifestUrl;
+  });
+
+  const apkUpdate = loadModule("apkUpdate", {
+    "./apkRelease": loadModule("apkRelease"),
+    "./nativeBridge": loadModule("nativeBridge"),
+    "./meterActivity": { isMeterActive: () => false },
+  });
+  const update = await apkUpdate.checkForApkUpdate();
+  assert.equal(update.versionCode, 30886);
+  assert.deepEqual(requests, [
+    "https://rides.example.test/app/apk-update.json",
+    "https://api.github.com/repos/fijirealmproperties-star/pointbreak-rides-fiji/releases/tags/apk-latest",
+  ]);
 });
 
 test("reports an unreadable installed build before making the update request", async (t) => {

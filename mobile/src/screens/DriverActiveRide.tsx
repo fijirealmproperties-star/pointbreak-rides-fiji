@@ -446,7 +446,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }
 
   return (
-    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.screen, status !== "in_progress" && { paddingBottom: insets.bottom }]}>
       <MapView
         style={status === "in_progress" ? StyleSheet.absoluteFill : { flex: 1 }}
         center={mapCenter}
@@ -484,6 +484,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
         style={[
           styles.card,
           status === "in_progress" && styles.meterSheet,
+          status === "in_progress" && { paddingBottom: insets.bottom + 18 },
           status === "in_progress" && { transform: [{ translateY: meterSheetY }] },
         ]}
       >
