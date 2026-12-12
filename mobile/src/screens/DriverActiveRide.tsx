@@ -168,7 +168,15 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   const load = useCallback(async () => {
     try {
       const d = await api<Ride>(`/rides/${rideId}`);
-      setRide(d);
+      setRide((current) => current
+        ? {
+            ...current,
+            ...d,
+            speed_kmh: current.speed_kmh ?? d.speed_kmh,
+            stopped_sec: current.stopped_sec ?? d.stopped_sec,
+            stopped_recv_at: current.stopped_recv_at ?? d.stopped_recv_at,
+          }
+        : d);
       setError("");
     } catch (e: any) {
       setError(e.message || "Could not load ride.");
@@ -188,6 +196,14 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }, [rideId]);
 
   const status = ride?.status || "accepted";
+
+  useEffect(() => {
+    if (status !== "in_progress") return;
+    const timer = setInterval(() => {
+      void load();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [status, load]);
 
   useEffect(() => {
     if (status === "in_progress") return;

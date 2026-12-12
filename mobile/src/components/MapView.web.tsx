@@ -177,7 +177,7 @@ function applyState(rt: MapRuntime, s: MapState) {
 
   // Route geometry only changes occasionally — rebuild only when it does.
   const routeSig = routePts
-    ? `${routePts.length}:${routePts[0].lat},${routePts[0].lng}:${routePts[routePts.length - 1].lat},${routePts[routePts.length - 1].lng}`
+    ? routePts.map((p) => `${p.lat},${p.lng}`).join("|")
     : "none";
   if (routeSig !== rt.routeSig) {
     layers.routes.clearLayers();
@@ -275,19 +275,23 @@ function applyState(rt: MapRuntime, s: MapState) {
     rt.lastToken = s.recenterToken;
   } else if (s.center) {
     const tokenChanged = rt.lastToken !== s.recenterToken;
+    const centerChanged =
+      !rt.lastCenter ||
+      Math.abs(rt.lastCenter.lat - s.center.lat) > 0.00001 ||
+      Math.abs(rt.lastCenter.lng - s.center.lng) > 0.00001;
     if (tokenChanged && routePts) {
       fitToRoute();
       rt.lastCenter = { ...s.center };
-    } else if (!routePts) {
-      const centerChanged =
-        !rt.lastCenter ||
-        Math.abs(rt.lastCenter.lat - s.center.lat) > 0.001 ||
-        Math.abs(rt.lastCenter.lng - s.center.lng) > 0.001;
-      if (tokenChanged || centerChanged || !rt.userMoved) {
+    } else if (routePts) {
+      if (centerChanged && !rt.userMoved) {
         const c = s.center;
-        rt.move(() => map.setView([c.lat, c.lng], s.zoom, { animate: false }));
-        rt.lastCenter = { lat: c.lat, lng: c.lng };
+        rt.move(() => map.panTo([c.lat, c.lng], { animate: false }));
+        rt.lastCenter = { ...s.center };
       }
+    } else if (tokenChanged || centerChanged || !rt.userMoved) {
+      const c = s.center;
+      rt.move(() => map.setView([c.lat, c.lng], s.zoom, { animate: false }));
+      rt.lastCenter = { lat: c.lat, lng: c.lng };
     }
     rt.lastToken = s.recenterToken;
   }
