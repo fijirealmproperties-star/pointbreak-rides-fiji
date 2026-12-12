@@ -84,6 +84,7 @@ var programmatic = false;
 var userMoved = false;
 var lastCenter = null;
 var lastToken = null;
+var lastRouteSig = null;
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -184,21 +185,30 @@ function applyState(s) {
     }).addTo(vehicleLayer);
   }
 
-  if (bounds) {
+  var routeSig = s.route && s.route.length >= 2
+    ? s.route.map(function (p) { return p.lat + "," + p.lng; }).join("|")
+    : "none";
+  var routeChanged = routeSig !== lastRouteSig;
+  lastRouteSig = routeSig;
+  var tokenChanged = lastToken !== s.recenterToken;
+  var centerChanged = !lastCenter ||
+    Math.abs(lastCenter.lat - s.center.lat) > 0.001 ||
+    Math.abs(lastCenter.lng - s.center.lng) > 0.001;
+
+  if (bounds && (routeChanged || tokenChanged)) {
     programmatic = true;
     map.fitBounds(bounds, { padding: [36, 36] });
-  } else if (s.center) {
-    var tokenChanged = lastToken !== s.recenterToken;
-    var centerChanged = !lastCenter ||
-      Math.abs(lastCenter.lat - s.center.lat) > 0.001 ||
-      Math.abs(lastCenter.lng - s.center.lng) > 0.001;
-    if (tokenChanged || centerChanged || !userMoved) {
+  } else if (s.center && (!userMoved || tokenChanged)) {
+    if (bounds && centerChanged) {
+      programmatic = true;
+      map.panTo([s.center.lat, s.center.lng], { animate: false });
+    } else if (!bounds && (tokenChanged || centerChanged || !userMoved)) {
       programmatic = true;
       map.setView([s.center.lat, s.center.lng], s.zoom, { animate: false });
-      lastCenter = { lat: s.center.lat, lng: s.center.lng };
     }
-    lastToken = s.recenterToken;
   }
+  if (s.center) lastCenter = { lat: s.center.lat, lng: s.center.lng };
+  lastToken = s.recenterToken;
 }
 
 initMap();

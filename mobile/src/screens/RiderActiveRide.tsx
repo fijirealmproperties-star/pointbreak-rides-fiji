@@ -177,7 +177,15 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
     try {
       const d = await api<Ride>(`/rides/${rideId}`);
       if (mountedRef.current) {
-        setRide(d);
+        setRide((current) => current
+          ? {
+              ...current,
+              ...d,
+              speed_kmh: current.speed_kmh ?? d.speed_kmh,
+              stopped_sec: current.stopped_sec ?? d.stopped_sec,
+              stopped_recv_at: current.stopped_recv_at ?? d.stopped_recv_at,
+            }
+          : d);
         setError("");
       }
     } catch (e: any) {
@@ -237,6 +245,14 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   }, [rideId, refresh]);
 
   const status = ride?.status || "requested";
+  useEffect(() => {
+    if (status !== "in_progress") return;
+    const timer = setInterval(() => {
+      void refresh();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [status, refresh]);
+
   const meterStartedAt = parseServerDate(ride?.meter_started_at)?.getTime();
   useEffect(() => {
     if (status === "in_progress") return;
