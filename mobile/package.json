@@ -10,7 +10,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "export": "expo export --platform web --clear && node scripts/pwa.js dist",
-    "export:capacitor": "expo export --platform web --clear --output-dir dist-capacitor && node scripts/prepare-capacitor-export.js"
+    "export:capacitor": "expo export --platform web --clear --output-dir dist-capacitor && node scripts/prepare-capacitor-export.js",
+    "package:infinityfree-apk": "node scripts/package-infinityfree-apk.js"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.15",

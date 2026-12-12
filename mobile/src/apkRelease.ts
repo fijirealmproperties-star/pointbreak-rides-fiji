@@ -48,6 +48,34 @@ export function parseApkRelease(value: unknown): ApkUpdate | null {
   }
 }
 
+export function parseApkUpdateManifest(value: unknown, manifestUrl: string): ApkUpdate | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const manifest = value as Record<string, unknown>;
+  if (
+    typeof manifest.versionCode !== "number" ||
+    !Number.isSafeInteger(manifest.versionCode) ||
+    manifest.versionCode <= 0 ||
+    typeof manifest.versionName !== "string" ||
+    !/^[0-9]+\.[0-9]+\.[0-9]+(?:\+[0-9]+)?$/.test(manifest.versionName) ||
+    typeof manifest.downloadUrl !== "string"
+  ) {
+    return null;
+  }
+
+  try {
+    const source = new URL(manifestUrl);
+    const download = new URL(manifest.downloadUrl, source);
+    if (source.protocol !== "https:" || download.protocol !== "https:") return null;
+    return {
+      versionCode: manifest.versionCode,
+      versionName: manifest.versionName,
+      downloadUrl: download.href,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function isNewerApkUpdate(update: ApkUpdate, installedVersionCode: number): boolean {
   return Number.isSafeInteger(installedVersionCode) && update.versionCode > installedVersionCode;
 }
