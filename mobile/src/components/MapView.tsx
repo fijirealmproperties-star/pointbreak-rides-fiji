@@ -192,22 +192,24 @@ function applyState(s) {
   lastRouteSig = routeSig;
   var tokenChanged = lastToken !== s.recenterToken;
   var centerChanged = !lastCenter ||
-    Math.abs(lastCenter.lat - s.center.lat) > 0.001 ||
-    Math.abs(lastCenter.lng - s.center.lng) > 0.001;
+    Math.abs(lastCenter.lat - s.center.lat) > 0.00001 ||
+    Math.abs(lastCenter.lng - s.center.lng) > 0.00001;
 
   if (bounds && (routeChanged || tokenChanged)) {
     programmatic = true;
     map.fitBounds(bounds, { padding: [36, 36] });
+    if (s.center) lastCenter = { lat: s.center.lat, lng: s.center.lng };
   } else if (s.center && (!userMoved || tokenChanged)) {
     if (bounds && centerChanged) {
       programmatic = true;
       map.panTo([s.center.lat, s.center.lng], { animate: false });
+      lastCenter = { lat: s.center.lat, lng: s.center.lng };
     } else if (!bounds && (tokenChanged || centerChanged || !userMoved)) {
       programmatic = true;
       map.setView([s.center.lat, s.center.lng], s.zoom, { animate: false });
+      lastCenter = { lat: s.center.lat, lng: s.center.lng };
     }
   }
-  if (s.center) lastCenter = { lat: s.center.lat, lng: s.center.lng };
   lastToken = s.recenterToken;
 }
 

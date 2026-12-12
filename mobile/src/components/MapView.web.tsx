@@ -277,8 +277,8 @@ function applyState(rt: MapRuntime, s: MapState) {
     const tokenChanged = rt.lastToken !== s.recenterToken;
     const centerChanged =
       !rt.lastCenter ||
-      Math.abs(rt.lastCenter.lat - s.center.lat) > 0.001 ||
-      Math.abs(rt.lastCenter.lng - s.center.lng) > 0.001;
+      Math.abs(rt.lastCenter.lat - s.center.lat) > 0.00001 ||
+      Math.abs(rt.lastCenter.lng - s.center.lng) > 0.00001;
     if (tokenChanged && routePts) {
       fitToRoute();
       rt.lastCenter = { ...s.center };
@@ -286,8 +286,8 @@ function applyState(rt: MapRuntime, s: MapState) {
       if (centerChanged && !rt.userMoved) {
         const c = s.center;
         rt.move(() => map.panTo([c.lat, c.lng], { animate: false }));
+        rt.lastCenter = { ...s.center };
       }
-      rt.lastCenter = { ...s.center };
     } else if (tokenChanged || centerChanged || !rt.userMoved) {
       const c = s.center;
       rt.move(() => map.setView([c.lat, c.lng], s.zoom, { animate: false }));
