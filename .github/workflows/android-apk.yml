@@ -79,4 +79,4 @@ jobs:
         run: |
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk pointbreak.apk
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest pointbreak.apk --title "Pointbreak Android app" --notes "Latest Android APK" --latest=false
+          gh release create apk-latest pointbreak.apk --title "Pointbreak Android app 3.7.13" --notes "Latest Android APK with live map and taxi-meter updates." --latest=false

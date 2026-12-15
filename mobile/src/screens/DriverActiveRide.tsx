@@ -343,7 +343,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }
 
   return (
-    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.screen, status !== "in_progress" && { paddingBottom: insets.bottom }]}>
       <MapView
         style={{ flex: 1 }}
         center={mapCenter}
@@ -361,7 +361,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
         </Text>
       </View>
 
-      <View style={styles.card}>
+      <View style={[styles.card, status === "in_progress" && { paddingBottom: insets.bottom + 18 }]}>
         {status === "completed" ? (
           <View style={styles.completeBlock}>
             <Text style={styles.completeEmoji}>🌊</Text>

@@ -260,7 +260,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   const sc = statusColor(status);
 
   return (
-    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.screen, status !== "in_progress" && { paddingBottom: insets.bottom }]}>
       <MapView
         style={{ flex: 1 }}
         center={mapCenter}
@@ -277,7 +277,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
         <Text style={styles.mapAttributionText}>Ride {ride.id.slice(0, 6).toUpperCase()}</Text>
       </View>
 
-      <View style={styles.card}>
+      <View style={[styles.card, status === "in_progress" && { paddingBottom: insets.bottom + 14 }]}>
         {status === "requested" || status === "searching" ? (
           ride.driver_name ? (
             <View style={styles.statusBlock}>
