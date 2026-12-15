@@ -617,7 +617,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
                 {emergencyError ? <Text style={styles.emergencyError}>{emergencyError}</Text> : null}
               </View>
             ) : null}
-            {status === "in_progress" ? <TaxiMeter ride={ride} /> : null}
+            {status === "in_progress" ? <TaxiMeter ride={ride} role="Driver" /> : null}
 
             <View style={styles.actions}>
               {status === "accepted" ? (

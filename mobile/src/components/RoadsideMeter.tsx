@@ -3,7 +3,7 @@ import { AppState, Platform, StyleSheet, Text, TouchableOpacity, View } from "re
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "../api";
 import { startMeterGps } from "../meterGps";
-import { setMeterActive } from "../meterActivity";
+import { setMeterSnapshot } from "../meterActivity";
 import { chargeableWaitingSeconds, isMeterGpsFresh } from "../meterTiming";
 import { colors, typography } from "../theme";
 
@@ -147,6 +147,15 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
   }
   const tickCount = useRef(0);
 
+  function publishMeterSnapshot() {
+    setMeterSnapshot({
+      role: "Driver",
+      fare: fareRef.current,
+      distanceKm: distRef.current,
+      elapsedSeconds: secRef.current,
+    });
+  }
+
   function pick(nextRegion: Region, nextPeriod: Period) {
     setRegion(nextRegion);
     setPeriod(nextPeriod);
@@ -185,7 +194,7 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
   }
   async function runLoop(rates: Rate) {
     runningRef.current = true;
-    setMeterActive(true);
+    publishMeterSnapshot();
     holdWake();
     lastTick.current = Date.now();
     const tick = () => {
@@ -205,6 +214,7 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
       setDistance(distRef.current);
       setSpeedKmh(speedRef.current);
       setGpsAcc(isMeterGpsFresh(lastFixAt.current, now) ? accRef.current : null);
+      publishMeterSnapshot();
       if (++tickCount.current % 5 === 0) persist();
     };
     tickRef.current = tick;
@@ -300,7 +310,6 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
         setSaved("You are now offline. Switch Online on the Home tab when the trip is done.");
         setGpsWarning(null);
         setIsRunning(true);
-        setMeterActive(true);
         await runLoop(rates);
       } catch {
         setSaved("Could not restore the unfinished trip. Please restart the app and try again.");
@@ -337,7 +346,7 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
           trip_distance_km: Number(distRef.current.toFixed(2)),
         } });
         await AsyncStorage.removeItem(TRIP_KEY);
-        setMeterActive(false);
+        setMeterSnapshot(null);
         onRetiredTripFinished?.();
       } catch {
         setSaved("Could not save your trip. Check your connection and tap End Trip to retry.");
@@ -347,7 +356,7 @@ export default function RoadsideMeter({ driverId, retiring = false, onRetiredTri
       return;
     }
     runningRef.current = false;
-    setMeterActive(false);
+    setMeterSnapshot(null);
     setIsRunning(false);
     setGpsWarning(null);
     if (timer.current) clearInterval(timer.current);

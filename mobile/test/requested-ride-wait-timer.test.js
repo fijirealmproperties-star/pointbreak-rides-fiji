@@ -47,6 +47,7 @@ test("requested ride meter displays its recorded waiting time", () => {
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
     "../theme": theme,
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
+    "../meterActivity": { setMeterSnapshot() {} },
     "react": { ...require("react"), useState: () => [0, () => {}], useEffect: () => {} },
     "react-native": {
       View: "View",
@@ -54,7 +55,7 @@ test("requested ride meter displays its recorded waiting time", () => {
       StyleSheet: { create: (styles) => styles },
     },
   });
-  const element = TaxiMeter({ ride: {
+  const element = TaxiMeter({ role: "Rider", ride: {
     fare: 2.09, distance_km: 2.73, duration_min: 4,
     meter_distance_km: 0, meter_fare: 2.09, meter_wait_min: 0.5,
   } });
@@ -73,10 +74,11 @@ test("requested ride meter labels the estimated timer and fare", () => {
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
     "../theme": loadTheme(),
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
+    "../meterActivity": { setMeterSnapshot() {} },
     "react": { ...require("react"), useState: () => [4000, () => {}], useEffect: () => {} },
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
   });
-  const element = TaxiMeter({ ride: {
+  const element = TaxiMeter({ role: "Rider", ride: {
     fare: 2, distance_km: 1, duration_min: 4, meter_distance_km: 0,
     meter_fare: 2.18, meter_wait_min: 1, speed_kmh: 0, stopped_recv_at: 1000,
   } });
@@ -96,10 +98,11 @@ test("rider meter shows the live waiting timer", () => {
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
     "../theme": loadTheme(),
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
+    "../meterActivity": { setMeterSnapshot() {} },
     "react": { ...require("react"), useState: () => [0, () => {}], useEffect: () => {} },
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
   });
-  const element = TaxiMeter({ ride: {
+  const element = TaxiMeter({ role: "Rider", ride: {
     fare: 2, distance_km: 1, duration_min: 4, meter_distance_km: 0,
     meter_fare: 2, meter_wait_min: 1,
   } });
@@ -118,10 +121,11 @@ test("ride meter displays elapsed trip time alongside the distance-based fare", 
   const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
     "../theme": loadTheme(),
     "../rideMeterDisplay": load("rideMeterDisplay.ts"),
+    "../meterActivity": { setMeterSnapshot() {} },
     "react": { ...require("react"), useState: () => [0, () => {}], useEffect: () => {} },
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
   });
-  const element = TaxiMeter({ ride: {
+  const element = TaxiMeter({ role: "Driver", ride: {
     fare: 4.8, distance_km: 3.2, duration_min: 12,
     meter_distance_km: 2, meter_fare: 4.8, meter_wait_min: 5,
     meter_duration_min: 7,
@@ -145,10 +149,11 @@ test("elapsed meter time runs from the server timestamp set when the pickup PIN 
     const { default: TaxiMeter } = load("components/TaxiMeter.tsx", {
       "../theme": loadTheme(),
       "../rideMeterDisplay": load("rideMeterDisplay.ts"),
+      "../meterActivity": { setMeterSnapshot() {} },
       "react": { ...require("react"), useState: (initial) => [initial(), () => {}], useEffect: () => {} },
       "react-native": { View: "View", Text: "Text", StyleSheet: { create: (styles) => styles } },
     });
-    const element = TaxiMeter({ ride: {
+    const element = TaxiMeter({ role: "Rider", ride: {
       fare: 2, distance_km: 1, duration_min: 4, meter_distance_km: 0,
       meter_fare: 2, meter_wait_min: 0, meter_duration_min: 0,
       meter_started_at: "2026-03-05 00:00:00",

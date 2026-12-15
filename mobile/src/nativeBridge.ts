@@ -50,10 +50,29 @@ export type FileOpenerPlugin = {
   open(options: { filePath: string; contentType: string; openWithDefault: boolean }): Promise<void>;
 };
 
+export type RideMeterPlugin = {
+  start(options: {
+    role: string;
+    fare: number;
+    distanceKm: number;
+    elapsedSeconds: number;
+    status: string;
+  }): Promise<unknown>;
+  update(options: {
+    role: string;
+    fare: number;
+    distanceKm: number;
+    elapsedSeconds: number;
+    status: string;
+  }): Promise<unknown>;
+  stop(): Promise<unknown>;
+};
+
 type NativePlugins = {
   PushNotifications: PushPlugin;
   LocalNotifications: LocalNotificationsPlugin;
   BackgroundGeolocation: BackgroundGeolocationPlugin;
+  RideMeter: RideMeterPlugin;
   CapacitorHttp: NativeHttpPlugin;
   App: AppPlugin;
   Device: DevicePlugin;

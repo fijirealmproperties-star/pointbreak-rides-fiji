@@ -1,0 +1,10 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="132dp"
+    android:minResizeWidth="140dp"
+    android:minResizeHeight="100dp"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/ride_meter_widget"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:label="@string/ride_meter_widget_label" />

@@ -30,7 +30,9 @@ test("meters only charge waiting time while the last GPS fix is fresh", () => {
 });
 
 test("active meter state notifies and releases subscribers", () => {
-  const { isMeterActive, setMeterActive, subscribeMeterActivity } = load("meterActivity", {});
+  const { isMeterActive, setMeterActive, subscribeMeterActivity } = load("meterActivity", {
+    "./nativeBridge": { isAndroidApp: () => false, nativePlugin: () => null },
+  });
   const changes = [];
   const unsubscribe = subscribeMeterActivity((active) => changes.push(active));
 

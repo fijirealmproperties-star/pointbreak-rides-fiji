@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, AppState, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { api } from "../api";
 import { startMeterGps } from "../meterGps";
-import { setMeterActive } from "../meterActivity";
+import { setMeterSnapshot } from "../meterActivity";
 import { chargeableWaitingSeconds, isMeterGpsFresh } from "../meterTiming";
 import { colors, typography } from "../theme";
 
@@ -160,6 +160,12 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     setWaitSec(Math.floor(waitRef.current));
     setSpeedKmh(speedRef.current * 3.6);
     setAccuracy(accRef.current);
+    setMeterSnapshot({
+      role: "Driver",
+      fare: fareNow(),
+      distanceKm: distRef.current / 1000,
+      elapsedSeconds: Math.max(0, (Date.now() - startedAt.current) / 1000),
+    });
   }
 
   function tick() {
@@ -241,7 +247,12 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   async function begin() {
     if (runningRef.current) return;
     runningRef.current = true;
-    setMeterActive(true);
+    setMeterSnapshot({
+      role: "Driver",
+      fare: fareNow(),
+      distanceKm: distRef.current / 1000,
+      elapsedSeconds: Math.max(0, (Date.now() - startedAt.current) / 1000),
+    });
     tickAt.current = Date.now();
     lastFixAt.current = 0;
     gpsReadyAt.current = 0;
@@ -274,7 +285,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   function endTrip() {
     if (!runningRef.current) return;
     runningRef.current = false;
-    setMeterActive(false);
+    setMeterSnapshot(null);
     setRunning(false);
     setGpsWarning(null);
     if (timer.current) clearInterval(timer.current);

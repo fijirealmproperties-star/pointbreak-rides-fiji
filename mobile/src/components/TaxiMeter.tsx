@@ -3,8 +3,17 @@ import { View, Text, StyleSheet } from "react-native";
 import { colors, typography, fmtFare, fmtKm, fmtDuration, fmtWaitTimer, parseServerDate } from "../theme";
 import { Ride } from "../api";
 import { estimateRideMeter, MAX_ESTIMATE_MS } from "../rideMeterDisplay";
+import { setMeterSnapshot } from "../meterActivity";
 
-export default function TaxiMeter({ ride, showWaitingTimer = true }: { ride: Ride; showWaitingTimer?: boolean }) {
+export default function TaxiMeter({
+  ride,
+  role,
+  showWaitingTimer = true,
+}: {
+  ride: Ride;
+  role: "Rider" | "Driver";
+  showWaitingTimer?: boolean;
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
@@ -30,6 +39,17 @@ export default function TaxiMeter({ ride, showWaitingTimer = true }: { ride: Rid
   const elapsedMin = meterStartedAt
     ? Math.max(0, (now - meterStartedAt.getTime()) / 60000)
     : ride.meter_duration_min ?? ride.duration_min;
+  useEffect(() => {
+    setMeterSnapshot({
+      role,
+      fare,
+      distanceKm,
+      elapsedSeconds: elapsedMin * 60,
+      status: display.estimated ? "Estimated live meter" : stale ? "Waiting for meter update" : "Trip in progress",
+    });
+  }, [distanceKm, display.estimated, elapsedMin, fare, role, stale]);
+  useEffect(() => () => setMeterSnapshot(null), []);
+
   return (
     <View style={styles.meter}>
       <Text style={styles.meterLabel}>● TAXI METER · LIVE</Text>

@@ -561,7 +561,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
                 </View>
               </View>
             ) : (
-              <TaxiMeter ride={ride} showWaitingTimer={true} />
+              <TaxiMeter ride={ride} role="Rider" showWaitingTimer={true} />
             )}
           </View>
         ) : status === "completed" ? (
