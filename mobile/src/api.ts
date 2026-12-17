@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL as CONFIGURED_API_URL } from "./config";
-import { getDeviceId } from "./deviceIdentity";
 
 // Backend URL resolution lives in ./config (env-driven for store builds).
 export const DEFAULT_API_URL = CONFIGURED_API_URL;
@@ -167,9 +166,17 @@ export function isTokenExpired(token: string): boolean {
 }
 
 // Called when a request fails with 401 and the session cannot be refreshed.
-let onUnauthorized: (() => void) | null = null;
-export function setOnUnauthorized(fn: (() => void) | null) {
+let onUnauthorized: ((message?: string) => void | Promise<void>) | null = null;
+export function setOnUnauthorized(fn: ((message?: string) => void | Promise<void>) | null) {
   onUnauthorized = fn;
+}
+
+export async function handleSessionReset(message = "Your session was reset. Please sign in again.") {
+  if (onUnauthorized) {
+    await onUnauthorized(message);
+    return;
+  }
+  await clearAuth().catch((error) => console.warn("Could not clear the replaced session.", error));
 }
 
 // Exchange the stored refresh token for a new access token. Concurrent callers
@@ -181,21 +188,24 @@ export async function refreshAccessToken(): Promise<string | null> {
     try {
       const refreshToken = await getRefreshToken();
       if (!refreshToken) return null;
-      const deviceId = await getDeviceId();
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 10000);
       let res: Response;
       try {
         res = await fetch(`${API_URL}/api/auth/refresh`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Device-ID": deviceId },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ refreshToken }),
           signal: ctrl.signal,
         });
       } finally {
         clearTimeout(timer);
       }
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.code === "SESSION_RESET") await handleSessionReset(data.error);
+        return null;
+      }
       const data = await res.json();
       if (!data || !data.accessToken) return null;
       await setAuth(data.accessToken, data.user, data.refreshToken);
@@ -221,8 +231,7 @@ async function rawFetch(
   path: string,
   opts: { method?: string; body?: any; signal?: AbortSignal; token?: string | null; timeoutMs?: number }
 ): Promise<Response> {
-  const deviceId = await getDeviceId();
-  const headers: Record<string, string> = { "Content-Type": "application/json", "X-Device-ID": deviceId };
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (opts.token) headers["Authorization"] = `Bearer ${opts.token}`;
 
   // Guarantee requests settle: always apply an abort timeout, and honour any
@@ -263,11 +272,6 @@ export async function api<T = any>(
       token = fresh;
       res = await rawFetch(path, { ...opts, token });
     }
-    // Still unauthorized and no way to refresh — end the dead session.
-    if (res.status === 401 && onUnauthorized) {
-      onUnauthorized();
-      throw new Error("Your session expired. Please log in again.");
-    }
   }
 
   const text = await res.text();
@@ -285,8 +289,10 @@ export async function api<T = any>(
     }
   }
   if (!res.ok) {
-    if (data.code === "ACCOUNT_DEVICE_BOUND" && !path.startsWith("/auth/") && onUnauthorized) {
-      onUnauthorized();
+    if (data.code === "SESSION_RESET") {
+      await handleSessionReset(data.error);
+    } else if (res.status === 401 && !path.startsWith("/auth/") && onUnauthorized) {
+      await onUnauthorized("Your session expired. Please log in again.");
     }
     const err: any = new Error(data.error || `Request failed (${res.status})`);
     err.code = data.code;

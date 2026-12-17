@@ -231,6 +231,7 @@ function Root({ Landing }: Props) {
   const [screen, setScreen] = useState<Screen>({ name: "login" });
   const [showLanding, setShowLanding] = useState(Boolean(Landing && Platform.OS === "web"));
   const [appearance, setAppearance] = useState<AppearanceMode>("dark");
+  const [loginNotice, setLoginNotice] = useState("");
 
   useEffect(() => {
     loadAppearance().then((saved) => {
@@ -256,7 +257,8 @@ function Root({ Landing }: Props) {
         if (token && isTokenExpired(token)) {
           const refresh = await getRefreshToken();
           if (refresh) {
-            await refreshAccessToken();
+            const refreshed = await refreshAccessToken();
+            if (!refreshed) u = await getUser();
           } else {
             // Stale session with no way to refresh — start clean at login.
             await clearAuth();
@@ -272,8 +274,9 @@ function Root({ Landing }: Props) {
   }, []);
 
   useEffect(() => {
-    setOnUnauthorized(() => {
-      clearAuth().finally(() => {
+    setOnUnauthorized((message) => {
+      if (message) setLoginNotice(message);
+      return clearAuth().finally(() => {
         disconnectSocket();
         setUser(null);
         setScreen({ name: "login" });
@@ -301,6 +304,7 @@ function Root({ Landing }: Props) {
   async function logout() {
     await signOut();
     disconnectSocket();
+    setLoginNotice("");
     setUser(null);
     setScreen({ name: "login" });
   }
@@ -340,8 +344,10 @@ function Root({ Landing }: Props) {
           <Landing onContinue={() => setShowLanding(false)} />
         ) : (
           <LoginScreen
+            sessionNotice={loginNotice}
             onBackToLanding={Landing && Platform.OS === "web" ? () => setShowLanding(true) : undefined}
             onLogin={(u) => {
+              setLoginNotice("");
               setUser(u);
               setScreen(u.role === "driver" ? { name: "driver-home" } : { name: "rider-home" });
             }}

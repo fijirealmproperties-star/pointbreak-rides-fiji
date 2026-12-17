@@ -42,7 +42,12 @@ async function createApp(t, { seedWebsiteAdmin = true } = {}) {
     db.prepare('INSERT INTO website_admins (id, username, email, password_hash) VALUES (?, ?, ?, ?)')
       .run('website-admin-id', 'owner', 'owner@example.com', await bcrypt.hash('a separate website password', 4));
   }
+  if (seedWebsiteAdmin) {
+    db.prepare('INSERT INTO users (id,name,phone,password_hash,role) VALUES (?,?,?,?,?)')
+      .run('rider-id', 'Fixture Rider', '+6797000001', 'unused', 'rider');
+  }
   const app = express();
+  app.locals.db = db;
   app.use(express.json({ limit: '10mb' }));
   app.use('/api/website-auth', require('../src/routes/website-auth')(db));
   app.use('/api/website', require('../src/routes/website')(db));

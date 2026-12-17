@@ -6,6 +6,7 @@ const { onlineRiders } = require('../presence');
 const { sendPush } = require('../push');
 const { normEmail, validEmail, mailConfigured } = require('../verify');
 const { APP_THEMES, getActiveAppThemeId } = require('../app-themes');
+const { invalidateUserSessions } = require('../sessions');
 
 const VEHICLE_ICONS = ['🚗', '🚕', '🚙', '🛻', '🚐', '🚌', '🚘'];
 
@@ -346,6 +347,7 @@ module.exports = (db, matchingEngine, io) => {
       db.prepare('UPDATE users SET auth_version=COALESCE(auth_version,0)+1 WHERE id=?').run(user.id);
       db.prepare('DELETE FROM account_devices WHERE user_id=?').run(user.id);
       db.exec('COMMIT');
+      invalidateUserSessions(io, user.id);
       res.json({ ok: true, devicesReset: registeredDevices });
     } catch (error) {
       try {
@@ -369,7 +371,9 @@ module.exports = (db, matchingEngine, io) => {
       password = Array.from(require('crypto').randomBytes(8), (b) => chars[b % chars.length]).join('');
     }
     if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(await bcrypt.hash(password, 10), user.id);
+    db.prepare('UPDATE users SET password_hash=?, auth_version=COALESCE(auth_version,0)+1 WHERE id=?')
+      .run(await bcrypt.hash(password, 10), user.id);
+    invalidateUserSessions(io, user.id);
     res.json({ ok: true, password });
   });
 

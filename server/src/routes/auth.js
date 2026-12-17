@@ -5,7 +5,7 @@ const { generateTokens, verifyRefreshToken } = require('../config/jwt');
 const { loginLimiter } = require('../middleware/rateLimiter');
 const { normEmail, validEmail, mailConfigured, issueCode, checkCode } = require('../verify');
 const { sendPush } = require('../push');
-const { checkDeviceBinding, requestDeviceId } = require('../device-binding');
+const { invalidateUserSessions, SESSION_RESET_MESSAGE } = require('../sessions');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
@@ -37,30 +37,28 @@ function parseDocuments(input) {
 }
 
 module.exports = (db) => {
-  const deviceIdForUser = (user, req, res) => {
-    if (user.role === 'admin') return undefined;
-    const result = checkDeviceBinding(db, user.id, requestDeviceId(req), { register: true });
-    if (!result.ok) {
-      const status = result.code === 'ACCOUNT_DEVICE_BOUND' ? 409 : 400;
-      res.status(status).json({ error: result.error, code: result.code });
-      return false;
-    }
-    return result.deviceId;
-  };
-
-  const sessionFor = (user, deviceId) => {
+  const sessionFor = (user) => {
     const payload = { id: user.id, name: user.name, phone: user.phone, role: user.role, created_at: user.created_at };
     if (user.role === 'driver') {
       const driver = db.prepare('SELECT * FROM drivers WHERE user_id=?').get(user.id);
       if (driver) payload.driverProfile = driver;
     }
-    return { user: payload, ...generateTokens(user.id, user.role, deviceId, user.auth_version || 0) };
+    return { user: payload, ...generateTokens(user.id, user.role, undefined, user.auth_version || 0) };
+  };
+
+  const startSession = (user, io) => {
+    if (user.role === 'rider' || user.role === 'driver') {
+      db.prepare('UPDATE users SET auth_version=COALESCE(auth_version,0)+1 WHERE id=?').run(user.id);
+      user = db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
+      invalidateUserSessions(io, user.id);
+    }
+    return sessionFor(user);
   };
 
   router.post('/logout', requireAuth, (req, res) => {
     if (req.user.role === 'rider' || req.user.role === 'driver') {
-      db.prepare('DELETE FROM account_devices WHERE user_id=? AND device_id=?')
-        .run(req.user.userId, requestDeviceId(req));
+      db.prepare('UPDATE users SET auth_version=COALESCE(auth_version,0)+1 WHERE id=?').run(req.user.userId);
+      invalidateUserSessions(req.app.locals.io, req.user.userId, { notify: false });
     }
     res.json({ ok: true });
   });
@@ -120,13 +118,11 @@ module.exports = (db) => {
       if (!user || !(await checkCode(db, user.id, 'verify', code, false))) {
         return res.status(400).json({ error: 'Invalid or expired code' });
       }
-      const deviceId = deviceIdForUser(user, req, res);
-      if (deviceId === false) return;
       if (!(await checkCode(db, user.id, 'verify', code, true))) {
         return res.status(400).json({ error: 'Invalid or expired code' });
       }
       db.prepare('UPDATE users SET email_verified=1 WHERE id=?').run(user.id);
-      res.json(sessionFor(user, deviceId));
+      res.json(startSession(user, req.app.locals.io));
     } catch (err) {
       res.status(500).json({ error: 'Verification failed' });
     }
@@ -173,7 +169,9 @@ module.exports = (db) => {
         || !(await checkCode(db, user.id, 'reset', code, true))) {
         return res.status(400).json({ error: 'Invalid or expired code' });
       }
-      db.prepare('UPDATE users SET password_hash=?, email_verified=1 WHERE id=?').run(await bcrypt.hash(password, 10), user.id);
+      db.prepare('UPDATE users SET password_hash=?, email_verified=1, auth_version=COALESCE(auth_version,0)+1 WHERE id=?')
+        .run(await bcrypt.hash(password, 10), user.id);
+      invalidateUserSessions(req.app.locals.io, user.id);
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: 'Password reset failed' });
@@ -197,16 +195,7 @@ module.exports = (db) => {
         await issueCode(db, user, user.email, 'verify');
         return res.status(403).json({ error: 'Please verify your email first. We sent you a new code.', code: 'EMAIL_NOT_VERIFIED', phone: user.phone });
       }
-      const deviceId = deviceIdForUser(user, req, res);
-      if (deviceId === false) return;
-      const payload = { id: user.id, name: user.name, phone: user.phone, role: user.role, created_at: user.created_at };
-      if (user.role === 'driver') {
-        const driver = db.prepare('SELECT * FROM drivers WHERE user_id=?').get(user.id);
-        if (driver) payload.driverProfile = driver;
-      }
-
-      const tokens = generateTokens(user.id, user.role, deviceId, user.auth_version || 0);
-      res.json({ user: payload, ...tokens });
+      res.json(startSession(user, req.app.locals.io));
     } catch (err) {
       res.status(500).json({ error: 'Login failed' });
     }
@@ -221,31 +210,15 @@ module.exports = (db) => {
       if (!user) return res.status(401).json({ error: 'User not found' });
       if (user.suspended) return res.status(403).json({ error: 'This account has been suspended. Contact Vitify Rides support.' });
       if ((decoded.sessionVersion || 0) !== (user.auth_version || 0)) {
-        return res.status(401).json({ error: 'Your session was reset. Please sign in again.', code: 'SESSION_RESET' });
+        return res.status(401).json({ error: SESSION_RESET_MESSAGE, code: 'SESSION_RESET' });
       }
-      let deviceId;
-      if (user.role !== 'admin') {
-        deviceId = requestDeviceId(req);
-        const binding = checkDeviceBinding(db, user.id, deviceId, {
-          allowLegacy: true,
-          register: !decoded.deviceId,
-        });
-        if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
-          const error = binding.ok
-            ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is signed in on another device. Sign out there first, then try again. If you no longer have that device, email pointbreakfj@gmail.com to request a device reset.' }
-            : binding;
-          return res.status(error.code === 'ACCOUNT_DEVICE_BOUND' ? 409 : 400).json({ error: error.error, code: error.code });
-        }
-        deviceId = binding.deviceId;
-      }
-
       const payload = { id: user.id, name: user.name, phone: user.phone, role: user.role };
       if (user.role === 'driver') {
         const driver = db.prepare('SELECT * FROM drivers WHERE user_id=?').get(user.id);
         if (driver) payload.driverProfile = driver;
       }
 
-      const tokens = generateTokens(user.id, user.role, deviceId, user.auth_version || 0);
+      const tokens = generateTokens(user.id, user.role, undefined, user.auth_version || 0);
       res.json({ user: payload, ...tokens });
     } catch (err) {
       res.status(401).json({ error: 'Invalid refresh token' });

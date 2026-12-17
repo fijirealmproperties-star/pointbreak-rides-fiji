@@ -67,6 +67,7 @@ const db = new SQLiteWrapper(DB_PATH);
 
   const server = http.createServer(app);
   const io = new Server(server, { cors: { origin: corsOrigin } });
+  app.locals.io = io;
 
   const matchingEngine = new MatchingEngine(io, db);
   setupSocket(io, matchingEngine, db);

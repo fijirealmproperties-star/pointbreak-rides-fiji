@@ -40,6 +40,8 @@ async function createApp(t) {
     },
   };
   initSchema(db);
+  db.prepare('INSERT INTO users (id,name,phone,password_hash,role) VALUES (?,?,?,?,?)')
+    .run('rider-id', 'Fixture Rider', '+6797000002', 'unused', 'rider');
   const app = express();
   app.locals.db = db;
   app.use(express.json());

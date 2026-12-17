@@ -1,7 +1,7 @@
 const { verifyAccessToken } = require('./config/jwt');
 const { loadRide } = require('./rides/ride-utils');
 const { meterWaitingIncrement, updateLiveMeter } = require('./rides/live-meter');
-const { checkDeviceBinding } = require('./device-binding');
+const { SESSION_RESET_MESSAGE } = require('./sessions');
 
 const idOf = (data) => data && (data.ride_id || data.rideId);
 
@@ -24,24 +24,10 @@ function setupSocket(io, matchingEngine, db) {
         if ((decoded.sessionVersion || 0) !== (user.auth_version || 0)) {
           return socket.emit('identified', {
             ok: false,
-            error: 'Your session was reset. Please sign in again.',
+            error: SESSION_RESET_MESSAGE,
             code: 'SESSION_RESET',
           });
         }
-        if (user.role === 'rider' || user.role === 'driver') {
-          const deviceId = data && data.deviceId;
-          const binding = checkDeviceBinding(db, user.id, deviceId, {
-            allowLegacy: true,
-            register: !decoded.deviceId,
-          });
-          if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
-            const error = binding.ok
-              ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.' }
-              : binding;
-            return socket.emit('identified', { ok: false, error: error.error, code: error.code });
-          }
-        }
-
         socket.userId = user.id;
         socket.role = user.role;
         socket.join(`user:${user.id}`);

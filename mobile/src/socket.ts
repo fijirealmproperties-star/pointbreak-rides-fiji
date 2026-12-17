@@ -1,6 +1,5 @@
 import { io, Socket } from "socket.io-client";
-import { getApiUrl, getValidToken, refreshAccessToken } from "./api";
-import { getDeviceId } from "./deviceIdentity";
+import { getApiUrl, getValidToken, refreshAccessToken, handleSessionReset } from "./api";
 
 let socket: Socket | null = null;
 
@@ -50,10 +49,10 @@ export function connectSocket(_token?: string): Socket {
     reconnectionDelayMax: 5000,
     // Always hand the server a token that is fresh, including on reconnect.
     auth: (cb: (data: Record<string, unknown>) => void) => {
-      Promise.all([getValidToken(), getDeviceId()]).then(([token, deviceId]) => {
-        cb({ token: token || "", deviceId });
+      getValidToken().then((token) => {
+        cb({ token: token || "" });
       }).catch((error) => {
-        console.error("Could not prepare device-linked socket authentication", error);
+        console.error("Could not prepare socket authentication", error);
         cb({ token: "" });
       });
     },
@@ -61,20 +60,31 @@ export function connectSocket(_token?: string): Socket {
   hookVisibility();
   holdAwake();
   socket.on("connect", () => {
-    Promise.all([getValidToken(), getDeviceId()]).then(([token, deviceId]) => {
-      if (socket && socket.connected) socket.emit("identify", { token: token || "", deviceId });
+    getValidToken().then((token) => {
+      if (socket && socket.connected) socket.emit("identify", { token: token || "" });
     }).catch((error) => {
-      console.error("Could not identify this device to the ride service", error);
+      console.error("Could not identify this session to the ride service", error);
     });
   });
   socket.on("identified", (ev: any) => {
     if (ev && ev.ok === false) {
-      Promise.all([refreshAccessToken(), getDeviceId()]).then(([token, deviceId]) => {
-        if (token && socket && socket.connected) socket.emit("identify", { token, deviceId });
+      if (ev.code === "SESSION_RESET") {
+        handleSessionReset(ev.error).catch((error) => {
+          console.error("Could not end the replaced session", error);
+        });
+        return;
+      }
+      refreshAccessToken().then((token) => {
+        if (token && socket && socket.connected) socket.emit("identify", { token });
       }).catch((error) => {
-        console.error("Could not refresh device-linked socket authentication", error);
+        console.error("Could not refresh socket authentication", error);
       });
     }
+  });
+  socket.on("session_reset", (event: any) => {
+    handleSessionReset(event && event.message).catch((error) => {
+      console.error("Could not end the replaced session", error);
+    });
   });
   return socket;
 }

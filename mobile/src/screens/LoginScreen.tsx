@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -67,9 +67,10 @@ async function toDocument(file: File, type: string): Promise<Doc> {
 type Props = {
   onLogin: (user: User) => void;
   onBackToLanding?: () => void;
+  sessionNotice?: string;
 };
 
-export default function LoginScreen({ onLogin, onBackToLanding }: Props) {
+export default function LoginScreen({ onLogin, onBackToLanding, sessionNotice }: Props) {
   const [driverApp, setDriverAppState] = useState(isDriverApp());
   const demo = DEMO_ENABLED;
   const [mode, setMode] = useState<"login" | "register" | "verify" | "forgot" | "reset">("login");
@@ -85,6 +86,10 @@ export default function LoginScreen({ onLogin, onBackToLanding }: Props) {
   const [keep, setKeep] = useState(true);
   const [docType, setDocType] = useState("passport");
   const [docs, setDocs] = useState<Doc[]>([]);
+
+  useEffect(() => {
+    if (sessionNotice) setInfo(sessionNotice);
+  }, [sessionNotice]);
 
   async function addDoc(camera: boolean) {
     setError("");
@@ -310,6 +315,9 @@ export default function LoginScreen({ onLogin, onBackToLanding }: Props) {
                 <Text style={[styles.tabText, mode === "register" && styles.tabTextActive]}>Register</Text>
               </TouchableOpacity>
             </View>
+          ) : null}
+          {mode === "login" ? (
+            <Text style={styles.info}>Signing in here ends your previous session on other devices.</Text>
           ) : null}
 
           {mode === "register" && !driverApp ? (

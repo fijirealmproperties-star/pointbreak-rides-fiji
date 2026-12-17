@@ -26,6 +26,11 @@ The server listens on `http://localhost:3003` (override with `PORT`). On first s
 
 ## REST API
 
+Rider and driver accounts can sign in from any device, with one active app session
+per account. A successful sign-in replaces the previous session; refreshes stay
+within the active session. Logging out, changing the password, or an admin
+session reset invalidates existing sessions.
+
 - `POST /api/auth/register` — body: `{ name, phone, password, role: 'rider'|'driver' }`
 - `POST /api/auth/login` — body: `{ phone, password }` → `{ user, accessToken, refreshToken }`
 - `POST /api/auth/refresh` — body: `{ refreshToken }`

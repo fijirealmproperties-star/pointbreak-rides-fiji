@@ -31,6 +31,8 @@ test('retrying a finished meter trip does not create another history entry', asy
     },
   };
   initSchema(db);
+  db.prepare('INSERT INTO users (id,name,phone,password_hash,role) VALUES (?,?,?,?,?)')
+    .run('user', 'Test Driver', '+6797000004', 'unused', 'driver');
   db.prepare("INSERT INTO drivers (id, user_id, full_name, phone, vehicle_type, vehicle_model, license_plate) VALUES (?,?,?,?,?,?,?)")
     .run('driver', 'user', 'Driver', '123', 'Taxi', 'Car', 'PLATE');
   db.prepare("INSERT INTO roadside_trips (id, driver_id, tariff_type, total_fare, status) VALUES (?,?,?,?,?)")
