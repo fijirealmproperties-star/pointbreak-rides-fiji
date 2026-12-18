@@ -8,6 +8,8 @@ export type MeterFix = {
   accuracy: number | null;
   speed: number | null;
   time: number | null;
+  heading?: number | null;
+  bearing?: number | null;
 };
 
 // The browser source restarts on silence; a started native foreground service is retained.
@@ -53,7 +55,15 @@ export function startMeterGps(
       usingNative = nativeGpsAvailable() && !forceWeb;
       if (usingNative) {
         stop = await startNativeWatch(
-          (f) => deliver({ latitude: f.latitude, longitude: f.longitude, accuracy: f.accuracy, speed: f.speed, time: f.time }),
+          (f) => deliver({
+            latitude: f.latitude,
+            longitude: f.longitude,
+            accuracy: f.accuracy,
+            speed: f.speed,
+            time: f.time,
+            heading: f.heading,
+            bearing: f.bearing,
+          }),
           (code) => reportProblem(code === "NOT_AUTHORIZED" ? "denied" : "unavailable")
         );
       } else if (typeof navigator !== "undefined" && navigator.geolocation) {
@@ -64,6 +74,8 @@ export function startMeterGps(
             accuracy: p.coords.accuracy,
             speed: Number.isFinite(p.coords.speed as number) ? p.coords.speed : null,
             time: p.timestamp,
+            heading: p.coords.heading,
+            bearing: (p.coords as typeof p.coords & { bearing?: number | null }).bearing,
           }),
           (e) => reportProblem(e.code === 1 ? "denied" : "unavailable"),
           { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
@@ -74,7 +86,12 @@ export function startMeterGps(
         if (perm.status !== "granted") { onProblem("denied"); return; }
         const s = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
-          (loc) => deliver({ ...loc.coords, time: loc.timestamp })
+          (loc) => deliver({
+            ...loc.coords,
+            time: loc.timestamp,
+            heading: loc.coords.heading,
+            bearing: (loc.coords as typeof loc.coords & { bearing?: number | null }).bearing,
+          })
         );
         stop = () => s.remove();
       }

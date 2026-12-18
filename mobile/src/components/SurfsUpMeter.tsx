@@ -3,6 +3,7 @@ import { Alert, AppState, Platform, StyleSheet, Text, TextInput, TouchableOpacit
 import { api } from "../api";
 import { startMeterGps } from "../meterGps";
 import { setMeterActive } from "../meterActivity";
+import { distanceWithForwardOffset } from "../meterPosition";
 import { chargeableWaitingSeconds, isMeterGpsFresh } from "../meterTiming";
 import { colors, typography } from "../theme";
 
@@ -16,7 +17,15 @@ const MAX_ACCURACY_M = 50;
 const STORE_KEY = "pb-surfs-trip";
 const MAX_RESUME_MS = 8 * 3600 * 1000;
 
-type Fix = { latitude: number; longitude: number; accuracy: number | null; speed: number | null; time?: number | null };
+type Fix = {
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  speed: number | null;
+  time?: number | null;
+  heading?: number | null;
+  bearing?: number | null;
+};
 
 const isNight = () => {
   const h = new Date().getHours();
@@ -57,7 +66,14 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const wake = useRef<any>(null);
   const runningRef = useRef(false);
-  const last = useRef<{ lat: number; lng: number; t: number } | null>(null);
+  const last = useRef<{
+    lat: number;
+    lng: number;
+    t: number;
+    accuracy: number;
+    heading?: number | null;
+    bearing?: number | null;
+  } | null>(null);
   const speedRef = useRef(0);
   const accRef = useRef<number | null>(null);
   const baseRef = useRef(DAY_FLAGFALL);
@@ -179,7 +195,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   }
 
   function onFix(loc: Fix) {
-    const { latitude, longitude, accuracy: acc, speed } = loc;
+    const { latitude, longitude, accuracy: acc, speed, heading, bearing } = loc;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
     accRef.current = acc ?? null;
     const now = Date.now();
@@ -196,7 +212,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     lastFixAt.current = now;
     const prev = last.current;
     if (prev && stamp <= prev.t) return;
-    last.current = { lat: latitude, lng: longitude, t: stamp };
+    last.current = { lat: latitude, lng: longitude, t: stamp, accuracy: acc, heading, bearing };
     if (!runningRef.current || !prev) return;
     const dt = (stamp - prev.t) / 1000;
     if (dt <= 0 || dt > 30) return;
@@ -207,7 +223,15 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     speedRef.current = mps < SPEED_THRESHOLD_MPS ? 0 : mps;
     if (mps >= SPEED_THRESHOLD_MPS) {
       // Doppler speed is steadier than raw position jumps; fall back to displacement.
-      const add = hasSpeed ? mps * dt : d > Math.max(4, (acc as number) * 0.8) && d < 150 ? d : 0;
+      const fallbackDistance = distanceWithForwardOffset(
+        { latitude: prev.lat, longitude: prev.lng, accuracy: prev.accuracy, heading: prev.heading, bearing: prev.bearing },
+        { latitude, longitude, accuracy: acc, heading, bearing }
+      );
+      const add = hasSpeed
+        ? mps * dt
+        : fallbackDistance > Math.max(4, (acc as number) * 0.8) && fallbackDistance < 150
+          ? fallbackDistance
+          : 0;
       if (!hasSpeed && add === 0) last.current = prev;
       distRef.current += add;
     }
@@ -254,7 +278,15 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     if (timer.current) clearInterval(timer.current);
     timer.current = setInterval(tick, 1000);
     const stopGps = startMeterGps(
-      (f) => onFix({ latitude: f.latitude, longitude: f.longitude, accuracy: f.accuracy, speed: f.speed, time: f.time }),
+      (f) => onFix({
+        latitude: f.latitude,
+        longitude: f.longitude,
+        accuracy: f.accuracy,
+        speed: f.speed,
+        time: f.time,
+        heading: f.heading,
+        bearing: f.bearing,
+      }),
       (kind) => {
         lastFixAt.current = 0;
         speedRef.current = 0;

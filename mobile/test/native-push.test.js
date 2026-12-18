@@ -105,8 +105,10 @@ test("background GPS uses and releases the injected native watcher", async (t) =
   assert.equal(gps.nativeGpsAvailable(), true);
   let fix;
   const stop = await gps.startNativeWatch(value => { fix = value; }, () => {});
-  callback({ latitude: -17, longitude: 177 }, null);
+  callback({ latitude: -17, longitude: 177, heading: 90, bearing: 90 }, null);
   assert.equal(fix.latitude, -17);
+  assert.equal(fix.heading, 90);
+  assert.equal(fix.bearing, 90);
   stop();
   await Promise.resolve();
   assert.equal(removed, "watch-1");

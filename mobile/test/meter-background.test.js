@@ -51,6 +51,7 @@ test("a silent native GPS watcher is retained instead of switching to browser GP
   const savedDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
   const intervals = [];
   let nativeStarts = 0;
+  let nativeFixListener;
   let browserStarts = 0;
   let appStateListener;
   let now = savedDateNow();
@@ -79,8 +80,9 @@ test("a silent native GPS watcher is retained instead of switching to browser GP
 
   const nativeGps = {
     nativeGpsAvailable: () => true,
-    startNativeWatch: async () => {
+    startNativeWatch: async (onFix) => {
       nativeStarts++;
+      nativeFixListener = onFix;
       return () => {};
     },
   };
@@ -97,12 +99,24 @@ test("a silent native GPS watcher is retained instead of switching to browser GP
     "./nativeGps": nativeGps,
   });
   const problems = [];
-  const stop = startMeterGps(() => {}, (problem) => problems.push(problem));
+  let deliveredFix;
+  const stop = startMeterGps((fix) => { deliveredFix = fix; }, (problem) => problems.push(problem));
   t.after(stop);
 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(nativeStarts, 1);
   assert.equal(typeof appStateListener, "function");
+  nativeFixListener({
+    latitude: -17,
+    longitude: 177,
+    accuracy: 5,
+    speed: 2,
+    time: now,
+    heading: 90,
+    bearing: 90,
+  });
+  assert.equal(deliveredFix.heading, 90);
+  assert.equal(deliveredFix.bearing, 90);
 
   now += 11000;
   intervals[0]();

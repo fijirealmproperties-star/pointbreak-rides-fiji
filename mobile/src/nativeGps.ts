@@ -8,6 +8,8 @@ export type NativeFix = {
   accuracy: number;
   speed: number | null;
   time: number | null;
+  heading?: number | null;
+  bearing?: number | null;
 };
 
 export function nativeGpsAvailable(): boolean {
