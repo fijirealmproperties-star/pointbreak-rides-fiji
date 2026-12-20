@@ -96,6 +96,7 @@ test("a silent native GPS watcher is retained instead of switching to browser GP
         },
       },
     },
+    "./nativeBridge": { nativePlugin: () => null },
     "./nativeGps": nativeGps,
   });
   const problems = [];
@@ -124,4 +125,97 @@ test("a silent native GPS watcher is retained instead of switching to browser GP
   assert.deepEqual(problems, ["unavailable"]);
   assert.equal(nativeStarts, 1);
   assert.equal(browserStarts, 0);
+});
+
+test("resuming the app reattaches the native GPS watcher and coalesces lifecycle signals", async (t) => {
+  const savedSetInterval = globalThis.setInterval;
+  const savedClearInterval = globalThis.clearInterval;
+  const savedDateNow = Date.now;
+  const savedNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const savedDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const documentListeners = {};
+  const startResolvers = [];
+  let nativeStarts = 0;
+  let stoppedWatchers = 0;
+  let appStateListener;
+  let capacitorListener;
+  let now = savedDateNow();
+
+  t.after(() => {
+    globalThis.setInterval = savedSetInterval;
+    globalThis.clearInterval = savedClearInterval;
+    Date.now = savedDateNow;
+    if (savedNavigator) Object.defineProperty(globalThis, "navigator", savedNavigator);
+    else delete globalThis.navigator;
+    if (savedDocument) Object.defineProperty(globalThis, "document", savedDocument);
+    else delete globalThis.document;
+  });
+
+  globalThis.setInterval = () => 1;
+  globalThis.clearInterval = () => {};
+  Date.now = () => now;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: undefined });
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      visibilityState: "visible",
+      addEventListener: (event, listener) => { documentListeners[event] = listener; },
+      removeEventListener: () => {},
+    },
+  });
+
+  const { startMeterGps } = load("meterGps", {
+    "expo-location": {},
+    "react-native": {
+      AppState: {
+        addEventListener: (_event, listener) => {
+          appStateListener = listener;
+          return { remove() {} };
+        },
+      },
+    },
+    "./nativeBridge": {
+      nativePlugin: () => ({
+        addListener: (_event, listener) => {
+          capacitorListener = listener;
+          return { remove: async () => {} };
+        },
+      }),
+    },
+    "./nativeGps": {
+      nativeGpsAvailable: () => true,
+      startNativeWatch: async () => {
+        nativeStarts++;
+        return new Promise((resolve) => startResolvers.push(() => resolve(() => { stoppedWatchers++; })));
+      },
+    },
+  });
+  const stop = startMeterGps(() => {}, () => {});
+  t.after(stop);
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nativeStarts, 1);
+  assert.equal(typeof capacitorListener, "function");
+
+  capacitorListener({ isActive: true });
+  appStateListener("active");
+  documentListeners.visibilitychange();
+  assert.equal(nativeStarts, 1);
+
+  startResolvers[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nativeStarts, 2);
+  startResolvers[1]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(stoppedWatchers, 1);
+
+  now += 5000;
+  capacitorListener({ isActive: true });
+  appStateListener("active");
+  documentListeners.visibilitychange();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nativeStarts, 3);
+  startResolvers[2]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(stoppedWatchers, 2);
 });

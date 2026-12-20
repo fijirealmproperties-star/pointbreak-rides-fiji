@@ -1,5 +1,6 @@
 import * as Location from "expo-location";
 import { AppState } from "react-native";
+import { nativePlugin, type PluginListener } from "./nativeBridge";
 import { nativeGpsAvailable, startNativeWatch } from "./nativeGps";
 
 export type MeterFix = {
@@ -23,8 +24,11 @@ export function startMeterGps(
 ): () => void {
   let active = true;
   let stopSource: (() => void) | null = null;
+  let appStateListener: PluginListener | null = null;
   let lastRaw = Date.now();
   let starting = false;
+  let restartPending = false;
+  let lastResumeRestartAt = Number.NEGATIVE_INFINITY;
   let usingNative = false;
   let forceWeb = false;
   let staleReported = false;
@@ -107,9 +111,24 @@ export function startMeterGps(
       lastRaw = Date.now();
     } finally {
       starting = false;
-      if (active && fallbackAfterStartFailure) void attach();
+      if (active && (fallbackAfterStartFailure || restartPending)) {
+        restartPending = false;
+        void attach();
+      }
     }
   }
+
+  const restartOnResume = () => {
+    if (!active) return;
+    const now = Date.now();
+    if (now - lastResumeRestartAt < 1000) return;
+    lastResumeRestartAt = now;
+    if (starting) {
+      restartPending = true;
+      return;
+    }
+    void attach();
+  };
 
   void attach();
   const watchdog = setInterval(() => {
@@ -125,18 +144,36 @@ export function startMeterGps(
   }, 4000);
   const onVis = () => {
     if (typeof document !== "undefined" && document.visibilityState === "visible") {
-      if (Date.now() - lastRaw > 3000) void attach();
+      restartOnResume();
     }
   };
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVis);
   const appState = AppState.addEventListener("change", (state) => {
-    if (state === "active" && Date.now() - lastRaw > 3000) void attach();
+    if (state === "active") restartOnResume();
   });
+  const listenForCapacitorResume = async () => {
+    const app = nativePlugin("App");
+    if (!app) return;
+    try {
+      const listener = await app.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) restartOnResume();
+      });
+      if (active) appStateListener = listener;
+      else await listener.remove();
+    } catch (error) {
+      console.warn("Could not listen for native app resume:", error);
+    }
+  };
+  void listenForCapacitorResume();
 
   return () => {
     active = false;
     clearInterval(watchdog);
     appState.remove();
+    if (appStateListener) {
+      void appStateListener.remove().catch((error) => console.warn("Could not remove native app listener:", error));
+      appStateListener = null;
+    }
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
     stopSource?.();
     stopSource = null;
