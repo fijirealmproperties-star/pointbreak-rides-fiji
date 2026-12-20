@@ -37,6 +37,7 @@ export type NativeHttpPlugin = {
 
 export type AppPlugin = {
   getInfo(): Promise<{ build?: string; version?: string }>;
+  addListener(event: "appStateChange", callback: (state: { isActive: boolean }) => void): PluginListener | Promise<PluginListener>;
 };
 
 export type DevicePlugin = {

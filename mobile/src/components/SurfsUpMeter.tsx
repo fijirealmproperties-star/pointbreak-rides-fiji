@@ -445,7 +445,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
       {gpsWarning ? <Text style={styles.gpsWarning}>{gpsWarning}</Text> : null}
       {note ? <Text style={styles.saved}>{note}</Text> : null}
       <Text style={styles.status}>
-        FJ$0.14 per 100 m (FJ$1.40/km) while moving, FJ$0.18 per minute waiting under 4 km/h. Android uses a foreground GPS service for active trips; iOS needs Always location permission for background updates. Keep location on; if GPS is lost, the trip clock continues but GPS-based charges pause. Force-stopping or force-quitting can't be overridden; keep a browser page open.
+        FJ$0.14 per 100 m (FJ$1.40/km) while moving, FJ$0.18 per minute waiting under 4 km/h. For reliable background tracking, set Android location to Allow all the time, enable notifications, and set battery usage to Unrestricted; on iOS, allow Always location. Keep location on; if GPS is lost, the trip clock continues but GPS-based charges pause. Force-stopping or force-quitting can't be overridden; keep a browser page open.
       </Text>
     </View>
   );
