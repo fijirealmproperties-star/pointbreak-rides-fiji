@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtDate, fmtTime, statusLabel, statusColor } from "../theme";
+import { colors, typography, fmtFare, fmtKm, fmtDuration, fmtDate, fmtTime, statusLabel, statusColor } from "../theme";
 import { api, Ride } from "../api";
 import { confirmAsync } from "../confirm";
 
@@ -19,6 +19,7 @@ export default function RiderTrips({ onOpenRide }: { onOpenRide: (rideId: string
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [expandedRideId, setExpandedRideId] = useState<string | null>(null);
 
   const load = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -54,15 +55,23 @@ export default function RiderTrips({ onOpenRide }: { onOpenRide: (rideId: string
     const sc = statusColor(item.status);
     const scheduled = item.status === "scheduled" && item.scheduled_at;
     const when = scheduled ? new Date(String(item.scheduled_at).replace(" ", "T") + "Z") : null;
+    const active = ["accepted", "in_progress", "requested", "arrived"].includes(item.status);
+    const expanded = expandedRideId === item.id;
+    const finalFare = item.final_fare ?? item.meter_fare ?? item.fare;
+    const distance = item.final_distance_km ?? item.meter_distance_km ?? item.distance_km;
+    const duration = item.final_duration_min ?? item.meter_duration_min ?? item.duration_min;
+    const receiptTime = (value?: string | null) => {
+      if (!value) return "—";
+      return [fmtDate(value), fmtTime(value)].filter(Boolean).join(" · ") || "—";
+    };
     return (
       <TouchableOpacity
         style={styles.card}
         onPress={() => {
-          if (item.status === "accepted" || item.status === "in_progress" || item.status === "requested" || item.status === "arrived") {
-            onOpenRide(item.id);
-          }
+          if (active) onOpenRide(item.id);
+          else setExpandedRideId((current) => current === item.id ? null : item.id);
         }}
-        activeOpacity={item.status === "completed" ? 1 : 0.7}
+        activeOpacity={0.7}
       >
         <View style={styles.cardHead}>
           <Text style={styles.date}>
@@ -91,6 +100,76 @@ export default function RiderTrips({ onOpenRide }: { onOpenRide: (rideId: string
         </View>
         {item.status === "cancelled" && item.cancel_fee && item.cancel_fee > 0 ? (
           <Text style={styles.feeNote}>Cancellation fee: {fmtFare(item.cancel_fee)}</Text>
+        ) : null}
+        <View style={styles.expandHint}>
+          <Text style={styles.expandText}>
+            {active ? "Open active ride" : expanded ? "Hide trip receipt" : "View trip receipt"}
+          </Text>
+          <Text style={styles.expandIcon}>{active ? "→" : expanded ? "⌃" : "⌄"}</Text>
+        </View>
+        {expanded ? (
+          <View style={styles.receipt}>
+            <View style={styles.receiptHeader}>
+              <View>
+                <Text style={styles.receiptKicker}>POINTBREAK FIJI RIDES</Text>
+                <Text style={styles.receiptTitle}>Trip receipt</Text>
+              </View>
+              <View style={[styles.receiptBadge, { borderColor: sc }]}>
+                <Text style={[styles.receiptBadgeText, { color: sc }]}>{statusLabel(item.status)}</Text>
+              </View>
+            </View>
+            <Text style={styles.receiptReference}>Reference · {item.id.slice(0, 8).toUpperCase()}</Text>
+            <View style={styles.receiptDivider} />
+            <Text style={styles.receiptSection}>JOURNEY</Text>
+            <ReceiptRow label="Pickup" value={item.pickup_place} />
+            <ReceiptRow label="Drop-off" value={item.dropoff_place} />
+            {scheduled && item.scheduled_at ? (
+              <ReceiptRow label="Scheduled for" value={receiptTime(item.scheduled_at)} />
+            ) : null}
+            {item.requested_at ? <ReceiptRow label="Requested" value={receiptTime(item.requested_at)} /> : null}
+            {item.accepted_at ? <ReceiptRow label="Driver accepted" value={receiptTime(item.accepted_at)} /> : null}
+            {item.arrived_at ? <ReceiptRow label="Driver arrived" value={receiptTime(item.arrived_at)} /> : null}
+            {item.pickup_at ? <ReceiptRow label="Trip started" value={receiptTime(item.pickup_at)} /> : null}
+            {item.completed_at ? <ReceiptRow label="Completed" value={receiptTime(item.completed_at)} /> : null}
+            {item.cancelled_at ? <ReceiptRow label="Cancelled" value={receiptTime(item.cancelled_at)} /> : null}
+            <ReceiptRow label="Distance" value={fmtKm(distance)} />
+            <ReceiptRow label="Duration" value={fmtDuration(duration)} />
+            {typeof item.meter_wait_min === "number" && item.meter_wait_min > 0 ? (
+              <ReceiptRow label="Waiting time" value={fmtDuration(item.meter_wait_min)} />
+            ) : null}
+            {item.passengers != null ? <ReceiptRow label="Passengers" value={String(item.passengers)} /> : null}
+            {item.driver_name ? <ReceiptRow label="Driver" value={item.driver_name} /> : null}
+            {item.vehicle_model || item.vehicle_type ? (
+              <ReceiptRow label="Vehicle" value={[item.vehicle_model, item.vehicle_type].filter(Boolean).join(" · ")} />
+            ) : null}
+            {item.license_plate ? <ReceiptRow label="Plate" value={item.license_plate} /> : null}
+            {item.rating != null ? (
+              <ReceiptRow label="Your driver rating" value={`${"★".repeat(Math.max(0, Math.min(5, item.rating)))}${"☆".repeat(Math.max(0, 5 - item.rating))}`} />
+            ) : null}
+            <View style={styles.receiptDivider} />
+            <Text style={styles.receiptSection}>FARE SUMMARY</Text>
+            {item.status === "completed" ? (
+              <>
+                {item.quoted_fare != null && item.quoted_fare !== finalFare ? (
+                  <ReceiptRow label="Initial estimate" value={fmtFare(item.quoted_fare)} />
+                ) : null}
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Final fare</Text>
+                  <Text style={styles.totalAmount}>{fmtFare(finalFare)}</Text>
+                </View>
+              </>
+            ) : item.status === "cancelled" ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Cancellation fee</Text>
+                <Text style={styles.totalAmount}>{fmtFare(item.cancel_fee ?? 0)}</Text>
+              </View>
+            ) : (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Estimated fare</Text>
+                <Text style={styles.totalAmount}>{fmtFare(item.quoted_fare ?? item.fare)}</Text>
+              </View>
+            )}
+          </View>
         ) : null}
         {scheduled ? (
           <TouchableOpacity style={styles.cancelBooking} onPress={() => cancelScheduled(item)}>
@@ -144,6 +223,15 @@ export default function RiderTrips({ onOpenRide }: { onOpenRide: (rideId: string
   );
 }
 
+function ReceiptRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.receiptRow}>
+      <Text style={styles.receiptLabel}>{label}</Text>
+      <Text style={styles.receiptValue}>{value}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.deep },
   header: { marginBottom: 14 },
@@ -178,6 +266,24 @@ const styles = StyleSheet.create({
   footLeft: { color: colors.textMuted, fontSize: typography.small, flex: 1 },
   fare: { color: colors.ocean, fontSize: typography.subtitle, fontWeight: "800" },
   feeNote: { color: colors.coral, fontSize: typography.small, marginTop: 8 },
+  expandHint: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, marginTop: 10 },
+  expandText: { color: colors.sky, fontSize: typography.small, fontWeight: "700" },
+  expandIcon: { color: colors.sky, fontSize: typography.subtitle, fontWeight: "700" },
+  receipt: { marginTop: 12, padding: 14, borderRadius: 12, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.border },
+  receiptHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  receiptKicker: { color: colors.textMuted, fontSize: typography.tiny, letterSpacing: 1 },
+  receiptTitle: { color: colors.text, fontSize: typography.subtitle, fontWeight: "800", marginTop: 3 },
+  receiptBadge: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4 },
+  receiptBadgeText: { fontSize: typography.tiny, fontWeight: "700" },
+  receiptReference: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 8 },
+  receiptDivider: { borderTopWidth: 1, borderTopColor: colors.border, borderStyle: "dashed", marginVertical: 12 },
+  receiptSection: { color: colors.sky, fontSize: typography.tiny, fontWeight: "800", letterSpacing: 1, marginBottom: 5 },
+  receiptRow: { flexDirection: "row", justifyContent: "space-between", gap: 16, paddingVertical: 5 },
+  receiptLabel: { color: colors.textMuted, fontSize: typography.small, flexShrink: 0 },
+  receiptValue: { color: colors.text, fontSize: typography.small, fontWeight: "600", flexShrink: 1, textAlign: "right" },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 5 },
+  totalLabel: { color: colors.text, fontSize: typography.body, fontWeight: "700" },
+  totalAmount: { color: colors.green, fontSize: typography.heading, fontWeight: "800" },
   cancelBooking: { marginTop: 10, borderWidth: 1, borderColor: colors.coral, borderRadius: 10, paddingVertical: 8, alignItems: "center" },
   cancelBookingText: { color: colors.coral, fontWeight: "700" },
   empty: { alignItems: "center", paddingVertical: 60 },

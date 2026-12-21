@@ -1,7 +1,7 @@
 {
   "name": "pointbreak-rides-fiji-mobile",
-  "version": "3.7.12",
-  "description": "Pointbreak Rides Fiji — Ride-hailing for Fiji",
+  "version": "3.8.4",
+  "description": "Vitify Rides — Ride-hailing for Fiji",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -9,14 +9,20 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "export": "expo export --platform web && node scripts/pwa.js dist"
+    "export": "expo export --platform web --clear && node scripts/pwa.js dist",
+    "export:capacitor": "expo export --platform web --clear --output-dir dist-capacitor && node scripts/prepare-capacitor-export.js",
+    "package:infinityfree-apk": "node scripts/package-infinityfree-apk.js"
   },
   "dependencies": {
+    "@capacitor/core": "^6.2.4",
     "@expo/metro-runtime": "~57.0.15",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~57.0.14",
+    "expo-asset": "~57.0.22",
+    "expo-audio": "~57.0.5",
     "expo-build-properties": "~57.0.12",
+    "expo-constants": "~57.0.25",
     "expo-location": "~57.0.22",
     "expo-splash-screen": "~57.0.7",
     "expo-status-bar": "~57.0.1",

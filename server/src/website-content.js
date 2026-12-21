@@ -4,7 +4,7 @@ const DEFAULT_WEBSITE_CONTENT = {
   heroEmphasis: 'with a little more Fiji in the journey.',
   heroBody: 'A ride experience shaped by the islands we call home. Book a trip, meet your driver and get moving.',
   heroBookLabel: 'Book a ride',
-  heroAboutLabel: 'Meet Pointbreak',
+  heroAboutLabel: 'Meet Vitify',
   heroNote: 'ISLAND SPIRIT, EVERY MILE',
   heroCardKicker: 'THE JOURNEY STARTS HERE',
   heroCardTitle: 'Where to?',
@@ -14,7 +14,7 @@ const DEFAULT_WEBSITE_CONTENT = {
   heroCardFoot: 'Simple booking. A smoother ride.',
   introLabel: 'A BETTER WAY TO GET THERE',
   introText: 'From the first hello to the final stop, make every trip feel a little more like Fiji.',
-  featuresKicker: 'THE POINTBREAK FEELING',
+  featuresKicker: 'THE VITIFY FEELING',
   featuresTitle: 'The ride is part of the destination.',
   featuresLead: 'The details matter. We bring booking, trip updates and driver tools together in one easy-to-use experience.',
   ridesKicker: 'YOUR NEXT RIDE',
@@ -27,11 +27,11 @@ const DEFAULT_WEBSITE_CONTENT = {
   bookingKicker: 'VISITING FIJI?',
   bookingTitle: 'Request transport as a guest.',
   bookingLead: 'Share your trip details and our team will review your request and contact you to confirm availability. This is a request, not a confirmed booking.',
-  bookingNote: "No Pointbreak account is needed. Please allow at least 10 minutes' notice; requests can be made up to 30 days ahead.",
+  bookingNote: "No Vitify Rides account is needed. Please allow at least 10 minutes' notice; requests can be made up to 30 days ahead.",
   bookingFormTitle: 'Tourist transport request',
-  bookingLocationHint: 'Choose from saved Pointbreak locations.',
+  bookingLocationHint: 'Choose from saved Vitify Rides locations.',
   bookingSubmitLabel: 'Send booking request',
-  newsKicker: 'FROM POINTBREAK',
+  newsKicker: 'FROM VITIFY RIDES',
   newsTitle: 'Island updates & stories.',
   features: [
     { number: '01', title: 'A simpler way to ride', body: 'Set your pickup and destination, then request a ride right from the app.' },
@@ -45,7 +45,7 @@ const DEFAULT_WEBSITE_CONTENT = {
   aboutImageId: null,
   aboutImageAlt: '',
   aboutTitle: 'Rooted in Fiji. Ready for the road.',
-  aboutBody: 'Pointbreak Fiji Rides is here to make getting around feel simpler and more connected. We bring riders and drivers together with tools to arrange a trip, follow the ride and keep the journey moving.',
+  aboutBody: 'Vitify Rides is here to make getting around feel simpler and more connected. We bring riders and drivers together with tools to arrange a trip, follow the ride and keep the journey moving.',
   aboutSecondBody: 'Wherever the road takes you, we hope the warmth and welcome of the islands come along for the ride.',
   aboutKicker: 'OUR STORY',
   aboutLink: 'Say bula',
@@ -61,14 +61,16 @@ const DEFAULT_WEBSITE_CONTENT = {
   contactFormButton: 'Open email to send',
   footerTagline: 'ISLAND SPIRIT, EVERY MILE.',
   heroImageId: null,
+  heroImagePreset: null,
   theme: {
-    backgroundColor: '#0A1628',
-    surfaceColor: '#1A2B3D',
-    accentColor: '#33AADD',
-    textColor: '#FFFFFF',
-    borderColor: '#2A3B4D',
+    backgroundColor: '#111C2B',
+    surfaceColor: '#1B2938',
+    accentColor: '#2E7D73',
+    textColor: '#FFF9EF',
+    borderColor: '#40515A',
     borderRadius: 12,
     backgroundImageId: null,
+    preset: 'custom',
   },
   sectionOrder: ['home', 'features', 'rides', 'booking', 'news', 'about', 'contact'],
   links: [],
@@ -76,9 +78,33 @@ const DEFAULT_WEBSITE_CONTENT = {
 
 const SECTION_ORDER = ['home', 'features', 'rides', 'booking', 'news', 'about', 'contact'];
 const THEME_COLORS = ['backgroundColor', 'surfaceColor', 'accentColor', 'textColor', 'borderColor'];
+const THEME_PRESETS = [
+  'custom', 'lagoon', 'coral', 'earth', 'fiji-day', 'halloween', 'christmas',
+  'easter', 'eid', 'diwali', 'black-friday', 'sale', 'festive-season', 'climate', 'cancer',
+  'new-year', 'valentines',
+];
+const { getWebsiteCoverPreset } = require('./website-cover-presets');
 
 function cleanText(value, maxLength) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function rebrandWebsiteText(value, key = '') {
+  if (/(?:email|url|uri|id|scheme|slug|preset|action|type|key)$/i.test(key)) return value;
+  if (typeof value === 'string') {
+    return value
+      .replace(/\bpointbreak\s+(?:fiji\s+rides|rides\s+fiji)\b/gi, (match) =>
+        match === match.toUpperCase() ? 'VITIFY RIDES' : 'Vitify Rides')
+      .replace(/\bpointbreak\b/gi, (match) => match === match.toUpperCase() ? 'VITIFY' : 'Vitify');
+  }
+  if (Array.isArray(value)) return value.map((item) => rebrandWebsiteText(item));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([field, item]) => [
+      field,
+      rebrandWebsiteText(item, field),
+    ]));
+  }
+  return value;
 }
 
 function isSafeWebsiteLink(value) {
@@ -150,13 +176,16 @@ function validateWebsiteContent(input, db) {
     contactFormButton: cleanText(input.contactFormButton, 40),
     footerTagline: cleanText(input.footerTagline, 100),
     heroImageId: input.heroImageId == null || input.heroImageId === '' ? null : cleanText(input.heroImageId, 80),
+    heroImagePreset: input.heroImagePreset == null || input.heroImagePreset === ''
+      ? null
+      : cleanText(input.heroImagePreset, 80),
     theme: {},
     sectionOrder: [],
     aboutImageId: input.aboutImageId == null || input.aboutImageId === '' ? null : cleanText(input.aboutImageId, 80),
     aboutImageAlt: cleanText(input.aboutImageAlt, 200),
     links: [],
   };
-  for (const key of Object.keys(content).filter((key) => !['heroImageId', 'aboutImageId', 'aboutImageAlt', 'contactPhone', 'theme', 'sectionOrder', 'links'].includes(key))) {
+  for (const key of Object.keys(content).filter((key) => !['heroImageId', 'heroImagePreset', 'aboutImageId', 'aboutImageAlt', 'contactPhone', 'theme', 'sectionOrder', 'links'].includes(key))) {
     if (!content[key]) return { error: `${key} is required` };
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(content.contactEmail)) {
@@ -168,6 +197,15 @@ function validateWebsiteContent(input, db) {
   }
   if (input.heroImageId && !db.prepare('SELECT id FROM website_media WHERE id=?').get(content.heroImageId)) {
     return { error: 'The selected hero photo does not exist' };
+  }
+  if (input.heroImagePreset != null && input.heroImagePreset !== '' && !content.heroImagePreset) {
+    return { error: 'Choose a valid homepage cover' };
+  }
+  if (content.heroImagePreset && !getWebsiteCoverPreset(content.heroImagePreset)) {
+    return { error: 'Choose a valid homepage cover' };
+  }
+  if (content.heroImageId && content.heroImagePreset) {
+    return { error: 'Choose either an uploaded hero photo or a seasonal cover' };
   }
   if (content.aboutImageId && !db.prepare('SELECT id FROM website_media WHERE id=?').get(content.aboutImageId)) {
     return { error: 'The selected About photo does not exist' };
@@ -188,6 +226,9 @@ function validateWebsiteContent(input, db) {
     return { error: 'Border radius must be a whole number between 0 and 32' };
   }
   content.theme.borderRadius = borderRadius;
+  const preset = themeInput.preset == null ? 'custom' : cleanText(themeInput.preset, 32);
+  if (!THEME_PRESETS.includes(preset)) return { error: 'Choose a valid website theme preset' };
+  content.theme.preset = preset;
   content.theme.backgroundImageId = themeInput.backgroundImageId == null || themeInput.backgroundImageId === ''
     ? null
     : cleanText(themeInput.backgroundImageId, 80);
@@ -238,4 +279,4 @@ function validateWebsiteContent(input, db) {
   return { content };
 }
 
-module.exports = { DEFAULT_WEBSITE_CONTENT, validateWebsiteContent };
+module.exports = { DEFAULT_WEBSITE_CONTENT, rebrandWebsiteText, validateWebsiteContent };

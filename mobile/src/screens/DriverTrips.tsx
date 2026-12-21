@@ -9,13 +9,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, typography, fmtFare, fmtDate, fmtTime, statusLabel, statusColor } from "../theme";
-import { api, Ride } from "../api";
+import { api, getToken, Ride } from "../api";
+import { connectSocket, getSocket } from "../socket";
 
 type Stats = {
   total_trips: number;
   completed_trips: number;
   average_rating: number | null;
-  total_earnings: number;
+  weekly_earnings: number;
   cancelled_trips: number;
 };
 
@@ -26,9 +27,19 @@ type MeterTrip = {
   trip_distance_km: number | null;
   trip_duration_seconds: number | null;
   created_at: string;
+  ended_at?: string | null;
 };
 
 const meterName = (t: string) => (t.startsWith("SURFS_UP") ? "Surfs Up Meter" : "Roadside Meter");
+const withinLastSevenDays = (value?: string | null) => {
+  if (!value) return false;
+  const timestamp = new Date(
+    value.includes("T") ? value : `${value.replace(" ", "T")}Z`
+  ).getTime();
+  return Number.isFinite(timestamp) &&
+    timestamp >= Date.now() - 7 * 24 * 60 * 60 * 1000 &&
+    timestamp <= Date.now();
+};
 
 type Row = { key: string; ride?: Ride; meter?: MeterTrip; ts: string };
 
@@ -66,16 +77,54 @@ export default function DriverTrips() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    let mounted = true;
+    let socket: ReturnType<typeof connectSocket> | null = null;
+    let onStatus: ((event: any) => void) | null = null;
+
+    (async () => {
+      const token = await getToken();
+      if (!mounted) return;
+      socket = getSocket() || connectSocket(token || "");
+      onStatus = (event: any) => {
+        const ride = event && event.ride as Ride | undefined;
+        if (ride?.status !== "completed" || ride.rating == null) return;
+        setRides((current) => {
+          const exists = current.some((item) => item.id === ride.id);
+          return exists
+            ? current.map((item) => item.id === ride.id ? { ...item, ...ride } : item)
+            : [ride, ...current];
+        });
+        void load(true);
+      };
+      socket.on("ride_status", onStatus);
+    })();
+
+    return () => {
+      mounted = false;
+      if (socket && onStatus) socket.off("ride_status", onStatus);
+    };
+  }, [load]);
+
   const completed = rides.filter((r) => r.status === "completed");
-  const earnings = completed.reduce((sum, r) => sum + (r.fare || 0), 0);
   const avgRating =
     completed.length > 0
       ? completed.reduce((sum, r) => sum + (r.rating || 0), 0) / completed.filter((r) => r.rating).length
       : 0;
 
-  const meterEarned = meterTrips.reduce((sum, t) => sum + (t.total_fare || 0), 0);
   const statTrips = (stats?.total_trips ?? rides.length) + meterTrips.length;
-  const statEarnings = (stats?.total_earnings ?? earnings) + meterEarned;
+  const localWeeklyIncome =
+    completed.reduce(
+      (sum, ride) =>
+        sum + (withinLastSevenDays(ride.completed_at || ride.requested_at) ? ride.fare || 0 : 0),
+      0
+    ) +
+    meterTrips.reduce(
+      (sum, trip) =>
+        sum + (withinLastSevenDays(trip.ended_at || trip.created_at) ? trip.total_fare || 0 : 0),
+      0
+    );
+  const weeklyIncome = stats?.weekly_earnings ?? localWeeklyIncome;
   const statRating =
     stats?.average_rating != null
       ? stats.average_rating
@@ -125,8 +174,8 @@ export default function DriverTrips() {
                 <Text style={styles.statLabel}>Rating</Text>
               </View>
               <View style={styles.statCard}>
-                <Text style={[styles.statValue, { color: colors.green }]}>{fmtFare(statEarnings)}</Text>
-                <Text style={styles.statLabel}>Earned</Text>
+                <Text style={[styles.statValue, { color: colors.green }]}>{fmtFare(weeklyIncome)}</Text>
+                <Text style={styles.statLabel}>Weekly income</Text>
               </View>
             </View>
             <View style={styles.listHead}>

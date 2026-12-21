@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ride_meter_widget_description">Live Vitify Rides fare, waiting time, and trip distance</string>
+</resources>

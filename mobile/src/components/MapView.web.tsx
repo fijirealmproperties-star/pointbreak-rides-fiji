@@ -5,14 +5,19 @@ import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@maplibre/maplibre-gl-leaflet";
 import { colors } from "../theme";
+import { loadAppearance } from "../appearance";
 import {
   MapMarker,
   MapPoint,
   MapVehicle,
   MAP_STYLE_URL,
+  DARK_MAP_STYLE_URL,
   USE_VECTOR_BASEMAP,
   TILE_URL_TEMPLATE,
+  DARK_TILE_URL_TEMPLATE,
   TILE_ATTRIBUTION,
+  DARK_TILE_ATTRIBUTION,
+  highlightDarkRoads,
   ROUTE_COLOR,
   ROUTE_CASING,
   ROUTE_SHADOW,
@@ -48,6 +53,8 @@ type LayerBundle = {
 type MapRuntime = {
   map: L.Map;
   layers: LayerBundle;
+  basemap: L.Layer;
+  darkMode: boolean;
   move(fn: () => void): void;
   lastCenter: { lat: number; lng: number } | null;
   lastToken: number | null;
@@ -65,29 +72,34 @@ let mapSeq = 0;
 
 function initLeaflet(
   el: HTMLDivElement,
-  clickRef?: { current?: (p: MapPoint) => void }
+  clickRef: { current?: (p: MapPoint) => void } | undefined,
+  darkMode: boolean
 ): MapRuntime {
   const map = L.map(el, {
     zoomControl: false,
     attributionControl: true,
     scrollWheelZoom: true,
   });
-  const rasterBasemap = () =>
-    L.tileLayer(TILE_URL_TEMPLATE, {
-      maxZoom: 19,
-      attribution: TILE_ATTRIBUTION,
-    }).addTo(map);
+  const createBasemap = (isDark: boolean) => {
+    const rasterBasemap = () =>
+      L.tileLayer(isDark ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE, {
+        maxZoom: 19,
+        attribution: isDark ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
+      }).addTo(map);
 
-  if (USE_VECTOR_BASEMAP) {
-    try {
-      L.maplibreGL({ style: MAP_STYLE_URL }).addTo(map);
-    } catch {
-      // No WebGL (old browser, software rendering disabled) — use raster.
-      rasterBasemap();
+    if (USE_VECTOR_BASEMAP) {
+      try {
+        const layer = L.maplibreGL({ style: isDark ? DARK_MAP_STYLE_URL : MAP_STYLE_URL }).addTo(map);
+        if (isDark) highlightDarkRoads(layer.getMaplibreMap());
+        return layer;
+      } catch {
+        // No WebGL (old browser, software rendering disabled) — use raster.
+        return rasterBasemap();
+      }
     }
-  } else {
-    rasterBasemap();
-  }
+    return rasterBasemap();
+  };
+  const basemap = createBasemap(darkMode);
   map.setView([-18.1416, 178.4419], 12);
   const layers: LayerBundle = {
     markers: L.layerGroup().addTo(map),
@@ -99,6 +111,8 @@ function initLeaflet(
   const rt: MapRuntime = {
     map,
     layers,
+    basemap,
+    darkMode,
     lastCenter: null,
     lastToken: null,
     userMoved: false,
@@ -130,6 +144,36 @@ function initLeaflet(
   return rt;
 }
 
+function updateBasemap(rt: MapRuntime, darkMode: boolean) {
+  if (rt.darkMode === darkMode) return;
+  rt.map.removeLayer(rt.basemap);
+  const styleUrl = darkMode ? DARK_MAP_STYLE_URL : MAP_STYLE_URL;
+  if (USE_VECTOR_BASEMAP) {
+    try {
+      const layer = L.maplibreGL({ style: styleUrl }).addTo(rt.map);
+      rt.basemap = layer;
+      if (darkMode) highlightDarkRoads(layer.getMaplibreMap());
+    } catch {
+      rt.basemap = L.tileLayer(
+        darkMode ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE,
+        {
+          maxZoom: 19,
+          attribution: darkMode ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
+        }
+      ).addTo(rt.map);
+    }
+  } else {
+    rt.basemap = L.tileLayer(
+      darkMode ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE,
+      {
+        maxZoom: 19,
+        attribution: darkMode ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
+      }
+    ).addTo(rt.map);
+  }
+  rt.darkMode = darkMode;
+}
+
 function applyState(rt: MapRuntime, s: MapState) {
   const { map, layers } = rt;
   map.getContainer().style.cursor = s.pinMode ? "crosshair" : "";
@@ -138,7 +182,7 @@ function applyState(rt: MapRuntime, s: MapState) {
 
   // Route geometry only changes occasionally — rebuild only when it does.
   const routeSig = routePts
-    ? `${routePts.length}:${routePts[0].lat},${routePts[0].lng}:${routePts[routePts.length - 1].lat},${routePts[routePts.length - 1].lng}`
+    ? routePts.map((p) => `${p.lat},${p.lng}`).join("|")
     : "none";
   if (routeSig !== rt.routeSig) {
     layers.routes.clearLayers();
@@ -159,7 +203,7 @@ function applyState(rt: MapRuntime, s: MapState) {
   if (markerSig !== rt.markerSig) {
     layers.markers.clearLayers();
     (s.markers || []).forEach((m) => {
-      const color = m.color || "#0066CC";
+      const color = m.color || "#2E7D73";
       L.marker([m.lat, m.lng], {
         icon: L.divIcon({
           className: "",
@@ -182,7 +226,7 @@ function applyState(rt: MapRuntime, s: MapState) {
     }
     if (!rt.vehicleMarker) {
       rt.vehicleIcon = s.vehicle.icon;
-      const color = s.vehicle.color || "#FF6B35";
+      const color = s.vehicle.color || "#B98B4B";
       rt.vehicleMarker = L.marker([s.vehicle.lat, s.vehicle.lng], {
         icon: L.divIcon({
           className: "",
@@ -236,19 +280,23 @@ function applyState(rt: MapRuntime, s: MapState) {
     rt.lastToken = s.recenterToken;
   } else if (s.center) {
     const tokenChanged = rt.lastToken !== s.recenterToken;
+    const centerChanged =
+      !rt.lastCenter ||
+      Math.abs(rt.lastCenter.lat - s.center.lat) > 0.00001 ||
+      Math.abs(rt.lastCenter.lng - s.center.lng) > 0.00001;
     if (tokenChanged && routePts) {
       fitToRoute();
       rt.lastCenter = { ...s.center };
-    } else if (!routePts) {
-      const centerChanged =
-        !rt.lastCenter ||
-        Math.abs(rt.lastCenter.lat - s.center.lat) > 0.001 ||
-        Math.abs(rt.lastCenter.lng - s.center.lng) > 0.001;
-      if (tokenChanged || centerChanged || !rt.userMoved) {
+    } else if (routePts) {
+      if (centerChanged && !rt.userMoved) {
         const c = s.center;
-        rt.move(() => map.setView([c.lat, c.lng], s.zoom, { animate: false }));
-        rt.lastCenter = { lat: c.lat, lng: c.lng };
+        rt.move(() => map.panTo([c.lat, c.lng], { animate: false }));
+        rt.lastCenter = { ...s.center };
       }
+    } else if (tokenChanged || centerChanged || !rt.userMoved) {
+      const c = s.center;
+      rt.move(() => map.setView([c.lat, c.lng], s.zoom, { animate: false }));
+      rt.lastCenter = { lat: c.lat, lng: c.lng };
     }
     rt.lastToken = s.recenterToken;
   }
@@ -268,14 +316,31 @@ export default function MapView({
   locateBottom = 12,
 }: Props) {
   const [domId] = useState(() => `pb-map-${++mapSeq}`);
+  const [darkMode, setDarkMode] = useState(true);
   const bundleRef = useRef<MapRuntime | null>(null);
   const clickRef = useRef(onMapClick);
   clickRef.current = onMapClick;
   const [_, force] = useState(0);
 
   useEffect(() => {
+    loadAppearance().then((mode) => setDarkMode(mode === "dark")).catch((error) => {
+      console.warn("Could not load the saved map appearance.", error);
+    });
+  }, []);
+
+  useEffect(() => {
     let raf = 0;
+    let resizeRaf = 0;
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let observedElement: HTMLDivElement | null = null;
+
+    const invalidateSize = () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        bundleRef.current?.map.invalidateSize({ pan: false, animate: false });
+      });
+    };
 
     // Try immediately: by the time effects run the container is already laid
     // out. Fall back to animation frames only if it still has no size (e.g. it
@@ -283,9 +348,16 @@ export default function MapView({
     const start = (): boolean => {
       if (cancelled) return true;
       const el = document.getElementById(domId) as HTMLDivElement | null;
-      if (!el || el.clientWidth === 0) return false;
+      if (!el || el.clientWidth === 0 || el.clientHeight === 0) return false;
       try {
-        bundleRef.current = initLeaflet(el, clickRef);
+        bundleRef.current = initLeaflet(el, clickRef, darkMode);
+        observedElement = el;
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(invalidateSize);
+          resizeObserver.observe(el);
+        } else {
+          window.addEventListener("resize", invalidateSize);
+        }
         force((n) => n + 1);
       } catch (err) {
         // WebGL unavailable / style failed to load — keep the app usable.
@@ -304,12 +376,17 @@ export default function MapView({
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(resizeRaf);
+      resizeObserver?.disconnect();
+      if (!resizeObserver && observedElement) {
+        window.removeEventListener("resize", invalidateSize);
+      }
       if (bundleRef.current) {
         bundleRef.current.map.remove();
         bundleRef.current = null;
       }
     };
-  }, [domId]);
+  }, [domId, darkMode]);
 
   const payload = useMemo(
     () => mapStateFromProps({ center, zoom, markers, route, vehicle, vehicleAngle, pinMode: !!onMapClick, recenterToken }),
@@ -346,8 +423,8 @@ export default function MapView({
       rt.move(() => rt.map.setView([latitude, longitude], Math.max(rt.map.getZoom(), 16), { animate: true }));
       if (meRef.current) rt.map.removeLayer(meRef.current);
       meRef.current = L.layerGroup([
-        L.circle([latitude, longitude], { radius: Math.min(accuracy, 200), color: "#1E88E5", weight: 1, fillOpacity: 0.12 }),
-        L.circleMarker([latitude, longitude], { radius: 7, color: "#fff", weight: 2, fillColor: "#1E88E5", fillOpacity: 1 }),
+        L.circle([latitude, longitude], { radius: Math.min(accuracy, 200), color: "#2E7D73", weight: 1, fillOpacity: 0.12 }),
+        L.circleMarker([latitude, longitude], { radius: 7, color: "#FFF9EF", weight: 2, fillColor: "#2E7D73", fillOpacity: 1 }),
       ]).addTo(rt.map);
       onLocatedRef.current?.({ lat: latitude, lng: longitude, accuracy });
     };
@@ -389,7 +466,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  locateIcon: { fontSize: 22, color: "#1E88E5", fontWeight: "800" },
+  locateIcon: { fontSize: 22, color: "#2E7D73", fontWeight: "800" },
   container: {
     backgroundColor: colors.deep,
     width: "100%",

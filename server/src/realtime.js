@@ -1,13 +1,11 @@
 const { verifyAccessToken } = require('./config/jwt');
 const { loadRide } = require('./rides/ride-utils');
-const { haversine, meterFareFor } = require('./rides/fare');
+const { meterWaitingIncrement, updateLiveMeter } = require('./rides/live-meter');
+const { checkDeviceBinding } = require('./device-binding');
 
 const idOf = (data) => data && (data.ride_id || data.rideId);
 
 const ACTIVE_STATUSES = ['requested', 'accepted', 'arrived', 'in_progress'];
-
-const stopSince = new Map();
-const anchors = new Map();
 
 function setupSocket(io, matchingEngine, db) {
   io.on('connection', (socket) => {
@@ -23,6 +21,26 @@ function setupSocket(io, matchingEngine, db) {
         const decoded = verifyAccessToken(token);
         const user = db.prepare('SELECT * FROM users WHERE id=?').get(decoded.userId);
         if (!user) return socket.emit('identified', { ok: false, error: 'User not found' });
+        if ((decoded.sessionVersion || 0) !== (user.auth_version || 0)) {
+          return socket.emit('identified', {
+            ok: false,
+            error: 'Your session was reset. Please sign in again.',
+            code: 'SESSION_RESET',
+          });
+        }
+        if (user.role === 'rider' || user.role === 'driver') {
+          const deviceId = data && data.deviceId;
+          const binding = checkDeviceBinding(db, user.id, deviceId, {
+            allowLegacy: true,
+            register: !decoded.deviceId,
+          });
+          if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
+            const error = binding.ok
+              ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.' }
+              : binding;
+            return socket.emit('identified', { ok: false, error: error.error, code: error.code });
+          }
+        }
 
         socket.userId = user.id;
         socket.role = user.role;
@@ -105,65 +123,17 @@ function setupSocket(io, matchingEngine, db) {
       const prev = db.prepare('SELECT * FROM rides WHERE id=?').get(rideId);
       if (!prev || prev.driver_id !== socket.driverId) return;
 
-      let meterDistanceKm = Number(prev.meter_distance_km) || 0;
-      let meterFare = Number(prev.meter_fare) || 0;
-      let meterDurationMin = 0;
-      let meterWaitMin = Number(prev.meter_wait_min) || 0;
-      let flagFall = null;
-      let speedKmh = 0;
-      let stoppedSec = 0;
-
+      let meterReading = {
+        meter_distance_km: Number(prev.meter_distance_km) || 0,
+        meter_fare: Number(prev.meter_fare) || 0,
+        meter_duration_min: 0,
+        meter_wait_min: Number(prev.meter_wait_min) || 0,
+        meter_flag_fall: null,
+        speed_kmh: 0,
+        stopped_sec: 0,
+      };
       if (prev.status === 'in_progress') {
-        // Accumulate the distance actually travelled; ignore GPS jitter (<5 m)
-        // and teleports (>2 km in a single tick). Slow/stopped time is waiting.
-        const row = db.prepare(
-          `SELECT (julianday('now') - julianday(COALESCE(meter_started_at, pickup_at))) * 24 * 60 AS elapsed,
-                  (julianday('now') - julianday(meter_last_at)) * 24 * 60 AS since_last
-           FROM rides WHERE id=?`
-        ).get(rideId);
-        const sinceLast = row && row.since_last != null ? Number(row.since_last) : 0;
-        // Anchor-based movement: GPS jitter while parked never moves the meter. Distance only
-        // counts once the car has moved clearly beyond the GPS error from the last anchor.
-        const nowMs = Date.now();
-        const acc = Number(data && data.accuracy);
-        const thresholdKm = Math.max(0.04, Number.isFinite(acc) && acc > 0 ? (acc * 2) / 1000 : 0);
-        const devSpeed = data && data.speed != null ? Number(data.speed) : NaN;
-        const deviceStill = Number.isFinite(devSpeed) && devSpeed >= 0 && devSpeed * 3.6 < 3;
-        let anchor = anchors.get(rideId);
-        if (!anchor) {
-          anchor = { lat, lng, t: nowMs, speed: 0 };
-          anchors.set(rideId, anchor);
-        }
-        const d = haversine(anchor.lat, anchor.lng, lat, lng);
-        if (d > 2) {
-          anchors.set(rideId, { lat, lng, t: nowMs, speed: 0 });
-          anchor = anchors.get(rideId);
-        } else if (deviceStill) {
-          anchor.speed = 0;
-        } else if (d >= thresholdKm) {
-          const hours = Math.max((nowMs - anchor.t) / 3600000, 1 / 3600);
-          const spd = d / hours;
-          meterDistanceKm += d;
-          anchor = { lat, lng, t: nowMs, speed: spd > 200 ? 0 : spd };
-          anchors.set(rideId, anchor);
-        } else if (nowMs - anchor.t > 12000) {
-          anchor.speed = 0;
-        }
-        speedKmh = anchor.speed;
-        if (sinceLast > 0 && sinceLast < 5 && speedKmh < 10) meterWaitMin += sinceLast;
-        if (speedKmh < 10) {
-          if (!stopSince.has(rideId)) stopSince.set(rideId, Date.now());
-          stoppedSec = Math.round((Date.now() - stopSince.get(rideId)) / 1000);
-        } else {
-          stopSince.delete(rideId);
-        }
-        meterDurationMin = row && row.elapsed != null ? Math.max(0, Number(row.elapsed)) : 0;
-        const calc = meterFareFor(prev, meterDistanceKm, meterWaitMin);
-        meterFare = calc.fare;
-        flagFall = calc.baseFare;
-
-        db.prepare("UPDATE rides SET driver_lat=?, driver_lng=?, meter_distance_km=?, meter_fare=?, meter_wait_min=?, meter_last_at=datetime('now') WHERE id=? AND driver_id=?")
-          .run(lat, lng, meterDistanceKm, meterFare, meterWaitMin, rideId, socket.driverId);
+        meterReading = updateLiveMeter(db, prev, data || {});
       } else {
         db.prepare('UPDATE rides SET driver_lat=?, driver_lng=? WHERE id=? AND driver_id=?')
           .run(lat, lng, rideId, socket.driverId);
@@ -175,13 +145,7 @@ function setupSocket(io, matchingEngine, db) {
         ride_id: rideId,
         driver_lat: lat,
         driver_lng: lng,
-        meter_distance_km: meterDistanceKm,
-        meter_fare: meterFare,
-        meter_duration_min: meterDurationMin,
-        meter_wait_min: meterWaitMin,
-        meter_flag_fall: flagFall,
-        speed_kmh: Math.round(speedKmh * 10) / 10,
-        stopped_sec: stoppedSec,
+        ...meterReading,
       };
       matchingEngine._emitToUser(prev.rider_id, 'ride_location_update', payload);
       // The driver runs a live meter too, so echo the same reading back to them.
@@ -238,4 +202,4 @@ function setupSocket(io, matchingEngine, db) {
   });
 }
 
-module.exports = { setupSocket };
+module.exports = { setupSocket, meterWaitingIncrement };

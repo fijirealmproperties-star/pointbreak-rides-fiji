@@ -39,14 +39,17 @@ async function createApp(t, { seedWebsiteAdmin = true } = {}) {
   };
   initSchema(db);
   if (seedWebsiteAdmin) {
-    db.prepare('INSERT INTO website_admins (id, email, password_hash) VALUES (?, ?, ?)')
-      .run('website-admin-id', 'owner@example.com', await bcrypt.hash('a separate website password', 4));
+    db.prepare('INSERT INTO website_admins (id, username, email, password_hash) VALUES (?, ?, ?, ?)')
+      .run('website-admin-id', 'owner', 'owner@example.com', await bcrypt.hash('a separate website password', 4));
   }
   const app = express();
   app.use(express.json({ limit: '10mb' }));
   app.use('/api/website-auth', require('../src/routes/website-auth')(db));
   app.use('/api/website', require('../src/routes/website')(db));
-  app.use('/api/admin/website', require('../src/routes/admin-website')(db));
+  const appThemeUpdates = [];
+  app.use('/api/admin/website', require('../src/routes/admin-website')(db, {
+    emit: (event, payload) => appThemeUpdates.push({ event, payload }),
+  }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
@@ -57,6 +60,7 @@ async function createApp(t, { seedWebsiteAdmin = true } = {}) {
     admin: generateTokens('admin-id', 'admin').accessToken,
     websiteAdmin: seedWebsiteAdmin ? generateWebsiteTokens('website-admin-id').accessToken : null,
     rider: generateTokens('rider-id', 'rider').accessToken,
+    appThemeUpdates,
   };
 }
 
@@ -102,6 +106,54 @@ test('website editor requires separate website admin credentials and validates w
   const publicContent = await request(base, '/website');
   assert.equal(publicContent.status, 200);
   assert.equal(publicContent.body.content.heroTitle, 'Bula, Fiji!');
+});
+
+test('seasonal homepage covers publish matching website and app themes', async (t) => {
+  const { base, websiteAdmin, db, appThemeUpdates } = await createApp(t);
+  const initial = await request(base, '/admin/website', { token: websiteAdmin });
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.coverPresets.length, 11);
+  assert.equal(initial.body.coverPresets.find((cover) => cover.id === 'christmas').websiteThemePreset, 'christmas');
+
+  const saved = await request(base, '/admin/website/content', {
+    method: 'PUT',
+    body: {
+      ...initial.body.content,
+      heroImageId: null,
+      heroImagePreset: 'christmas',
+      theme: { ...initial.body.content.theme, preset: 'christmas' },
+    },
+    token: websiteAdmin,
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.content.heroImageUrl, '/seasonal-covers/christmas.jpg');
+  assert.equal(saved.body.activeAppThemeId, 'christmas');
+  assert.equal(db.prepare("SELECT value FROM app_settings WHERE key='theme'").get().value, 'christmas');
+  assert.deepEqual(appThemeUpdates, [{ event: 'app-theme-updated', payload: { themeId: 'christmas' } }]);
+
+  const publicContent = await request(base, '/website');
+  assert.equal(publicContent.body.content.heroImagePreset, 'christmas');
+  assert.equal(publicContent.body.content.heroImageUrl, '/seasonal-covers/christmas.jpg');
+
+  const restored = await request(base, '/admin/website/content', {
+    method: 'PUT',
+    body: {
+      ...saved.body.content,
+      heroImagePreset: 'classic',
+      theme: { ...saved.body.content.theme, preset: 'custom' },
+    },
+    token: websiteAdmin,
+  });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.content.heroImageUrl, null);
+  assert.equal(restored.body.activeAppThemeId, 'ocean');
+
+  const invalid = await request(base, '/admin/website/content', {
+    method: 'PUT',
+    body: { ...restored.body.content, heroImagePreset: 'not-a-cover' },
+    token: websiteAdmin,
+  });
+  assert.equal(invalid.status, 400);
 });
 
 test('uploaded photos stay private until attached to public content; drafts are not published', async (t) => {
@@ -224,6 +276,7 @@ test('website design settings validate and publish background media and safe lin
       borderColor: '#3A5264',
       borderRadius: 20,
       backgroundImageId: imageId,
+      preset: 'eid',
     },
     sectionOrder: ['home', 'rides', 'features', 'booking', 'news', 'about', 'contact'],
     links: [{ label: 'Our story', url: '#about' }, { label: 'Email', url: 'mailto:owner@example.com' }],
@@ -236,6 +289,7 @@ test('website design settings validate and publish background media and safe lin
   assert.equal(saved.status, 200);
   const publicContent = (await request(base, '/website')).body.content;
   assert.equal(publicContent.theme.backgroundImageUrl, `/api/website/media/${imageId}`);
+  assert.equal(publicContent.theme.preset, 'eid');
   assert.deepEqual(publicContent.sectionOrder, customized.sectionOrder);
   assert.deepEqual(publicContent.links, customized.links);
   assert.equal(publicContent.contactPhone, '+679 123 4567');
@@ -245,6 +299,7 @@ test('website design settings validate and publish background media and safe lin
   const invalidCases = [
     { ...customized, theme: { ...customized.theme, accentColor: 'url(javascript:alert(1))' } },
     { ...customized, theme: { ...customized.theme, borderRadius: 33 } },
+    { ...customized, theme: { ...customized.theme, preset: 'unknown-occasion' } },
     { ...customized, sectionOrder: ['home', 'home', 'features', 'booking', 'news', 'about', 'contact'] },
     { ...customized, links: [{ label: 'Unsafe', url: 'javascript:alert(1)' }] },
     { ...customized, contactPhone: 'Call me!' },
@@ -264,47 +319,41 @@ test('website design settings validate and publish background media and safe lin
   assert.equal((await request(base, `/admin/website/media/${imageId}`, { method: 'DELETE', token: websiteAdmin })).status, 200);
 });
 
-test('first website admin setup is one-time and creates separate account tokens', async (t) => {
-  const previousKey = process.env.WEBSITE_ADMIN_SETUP_KEY;
-  process.env.WEBSITE_ADMIN_SETUP_KEY = 'test-website-setup-key-with-more-than-32-characters';
-  t.after(() => {
-    if (previousKey === undefined) delete process.env.WEBSITE_ADMIN_SETUP_KEY;
-    else process.env.WEBSITE_ADMIN_SETUP_KEY = previousKey;
-  });
+test('first website admin signup is one-time and creates separate account tokens', async (t) => {
   const { base, admin, db } = await createApp(t, { seedWebsiteAdmin: false });
   const status = await request(base, '/website-auth/status');
-  assert.equal(status.body.setupRequired, true);
-  assert.equal(status.body.setupConfigured, true);
-  assert.equal((await request(base, '/website-auth/setup', {
-    method: 'POST', body: { setupKey: 'wrong', email: 'owner@example.com', password: 'a secure website password' },
-  })).status, 403);
-  assert.equal((await request(base, '/website-auth/setup', {
-    method: 'POST', body: { setupKey: process.env.WEBSITE_ADMIN_SETUP_KEY, email: 'owner@example.com', password: 'short' },
+  assert.equal(status.body.signupRequired, true);
+  assert.equal((await request(base, '/website-auth/signup', {
+    method: 'POST', body: { username: 'pointbreakweb', password: 'short' },
   })).status, 400);
-  const created = await request(base, '/website-auth/setup', {
+  assert.equal((await request(base, '/website-auth/signup', {
+    method: 'POST',
+    body: { username: 'x', password: 'a secure website password' },
+  })).status, 400);
+  const created = await request(base, '/website-auth/signup', {
     method: 'POST',
     body: {
-      setupKey: process.env.WEBSITE_ADMIN_SETUP_KEY,
-      email: ' Owner@Example.com ',
+      username: ' PointBreakWeb ',
       password: 'a secure website password',
     },
   });
   assert.equal(created.status, 201);
-  assert.equal(created.body.user.email, 'owner@example.com');
+  assert.equal(created.body.user.username, 'pointbreakweb');
+  assert.equal(created.body.user.email, null);
   assert.equal(created.body.user.role, 'website_admin');
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM users').get().count, 0);
-  assert.equal((await request(base, '/website-auth/setup', {
+  assert.equal((await request(base, '/website-auth/status')).body.signupRequired, false);
+  assert.equal((await request(base, '/website-auth/signup', {
     method: 'POST',
     body: {
-      setupKey: process.env.WEBSITE_ADMIN_SETUP_KEY,
-      email: 'other@example.com',
+      username: 'otheradmin',
       password: 'another secure password',
     },
   })).status, 409);
 
   assert.equal((await request(base, '/admin/website', { token: admin })).status, 401);
   const login = await request(base, '/website-auth/login', {
-    method: 'POST', body: { email: 'owner@example.com', password: 'a secure website password' },
+    method: 'POST', body: { username: 'POINTBREAKWEB', password: 'a secure website password' },
   });
   assert.equal(login.status, 200);
   assert.equal((await request(base, '/admin/website', { token: login.body.accessToken })).status, 200);
@@ -312,4 +361,68 @@ test('first website admin setup is one-time and creates separate account tokens'
     method: 'POST', body: { refreshToken: login.body.refreshToken },
   });
   assert.equal(refresh.status, 200);
+});
+
+test('existing website-admin email logins remain compatible after username migration', async (t) => {
+  const { base } = await createApp(t);
+  const login = await request(base, '/website-auth/login', {
+    method: 'POST',
+    body: { username: 'OWNER@EXAMPLE.COM', password: 'a separate website password' },
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.user.username, 'owner');
+});
+
+test('legacy website-admin tables migrate email addresses into usernames', async (t) => {
+  const SQL = await initSqlJs();
+  const raw = new SQL.Database();
+  raw.exec(`
+    CREATE TABLE website_admins (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+  raw.run(
+    'INSERT INTO website_admins (id, email, password_hash) VALUES (?, ?, ?)',
+    ['legacy-admin', 'owner@example.com', 'legacy-hash']
+  );
+  const db = {
+    exec: (sql) => raw.exec(sql),
+    prepare(sql) {
+      return {
+        run: (...args) => {
+          raw.run(sql, args);
+          return { changes: raw.getRowsModified() };
+        },
+        all(...args) {
+          const stmt = raw.prepare(sql);
+          try {
+            stmt.bind(args);
+            const rows = [];
+            while (stmt.step()) rows.push(stmt.getAsObject());
+            return rows;
+          } finally { stmt.free(); }
+        },
+        get(...args) {
+          const stmt = raw.prepare(sql);
+          try {
+            stmt.bind(args);
+            return stmt.step() ? stmt.getAsObject() : undefined;
+          } finally { stmt.free(); }
+        },
+      };
+    },
+  };
+  t.after(() => raw.close());
+  initSchema(db);
+  const migrated = db.prepare('SELECT id, username, email, password_hash FROM website_admins WHERE id=?')
+    .get('legacy-admin');
+  assert.deepEqual(migrated, {
+    id: 'legacy-admin',
+    username: 'owner@example.com',
+    email: 'owner@example.com',
+    password_hash: 'legacy-hash',
+  });
 });

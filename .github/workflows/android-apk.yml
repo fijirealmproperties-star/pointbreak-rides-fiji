@@ -1,6 +1,6 @@
 name: android apk
 
-# Wraps the web build in a Capacitor Android shell and publishes a signed-with-debug-key
+# Wraps the web build in a Capacitor Android shell and publishes a stable-key-signed
 # APK to the "apk-latest" release:
 #   https://github.com/<owner>/<repo>/releases/download/apk-latest/pointbreak.apk
 
@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       EXPO_PUBLIC_API_URL: https://pointbreak-rides-fiji-production.up.railway.app
+      EXPO_PUBLIC_APK_UPDATE_MANIFEST_URL: ${{ vars.APK_UPDATE_MANIFEST_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,26 +35,92 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Build web app
+      - name: Configure stable Android signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "ANDROID_KEYSTORE_BASE64 secret is missing"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "ANDROID_KEYSTORE_PASSWORD secret is missing"; exit 1; }
+          keystore="$RUNNER_TEMP/pointbreak-release.p12"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          alias="$(keytool -list -v -keystore "$keystore" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>/dev/null | sed -n 's/^Alias name: //p' | head -n 1)"
+          test -n "$alias" || { echo "Could not read the stable signing key alias"; exit 1; }
+          echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
+
+      - name: Build app-only web bundle
         working-directory: mobile
         run: |
           npm ci
-          npm run export
+          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.main='index.capacitor.ts';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');"
+          npm run export:capacitor
 
       - name: Create Android project
         working-directory: mobile
         run: |
-          npm install --no-package-lock --save-dev @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/assets@3 @capacitor-community/background-geolocation@1 @capacitor/local-notifications@6 @capacitor/push-notifications@6
+          npm install --no-package-lock --save-dev @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/assets@3 @capacitor-community/background-geolocation@1 @capacitor/local-notifications@6 @capacitor/push-notifications@6 @capacitor/app@6 @capacitor/device@6 @capacitor/filesystem@6 @capacitor-community/file-opener@6
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "fj.pointbreak.rides",
-            "appName": "Pointbreak",
-            "webDir": "dist",
+            "appName": "Vitify Rides",
+            "webDir": "dist-capacitor",
             "backgroundColor": "#0A1628",
-            "server": { "url": "https://pointbreakridesfj.site.je", "androidScheme": "https", "allowNavigation": ["pointbreakridesfj.site.je", "*.site.je", "pointbreak-rides-fiji-production.up.railway.app"] }
+            "android": { "useLegacyBridge": true },
+            "plugins": { "CapacitorHttp": { "enabled": true } },
+            "server": { "androidScheme": "https" }
           }
           EOF
           npx cap add android
+          mkdir -p android/app/src/main/java/fj/pointbreak/rides
+          mkdir -p android/app/src/main/res/layout android/app/src/main/res/drawable android/app/src/main/res/xml android/app/src/main/res/values
+          cp native/android/MainActivity.java native/android/RideMeterPlugin.java native/android/RideMeterWidgetProvider.java android/app/src/main/java/fj/pointbreak/rides/
+          cp -R native/android/res/layout/. android/app/src/main/res/layout/
+          cp -R native/android/res/drawable/. android/app/src/main/res/drawable/
+          cp -R native/android/res/xml/. android/app/src/main/res/xml/
+          cp -R native/android/res/values/. android/app/src/main/res/values/
+          test -f android/app/src/main/assets/public/index.html
+          node <<'NODE'
+          const fs = require('fs');
+          const pkg = require('./package.json');
+          const gradlePath = 'android/app/build.gradle';
+          const gradle = fs.readFileSync(gradlePath, 'utf8');
+          const match = pkg.version.match(/^(\d+)\.(\d+)\.(\d+)$/);
+          if (!match) throw new Error(`Invalid app version: ${pkg.version}`);
+          const buildNumber = Number(process.env.GITHUB_RUN_NUMBER || '0');
+          if (!Number.isSafeInteger(buildNumber) || buildNumber < 0) throw new Error('Invalid workflow build number');
+          const versionCode = Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]) + buildNumber;
+          if (versionCode > 2100000000) throw new Error('Android versionCode limit exceeded');
+          const versionName = buildNumber ? `${pkg.version}+${buildNumber}` : pkg.version;
+          if (!/versionCode\s+\d+/.test(gradle) || !/versionName\s+"[^"]+"/.test(gradle)) {
+            throw new Error('Could not locate Android versionCode/versionName');
+          }
+          const signingConfig = `
+          android {
+            signingConfigs {
+              release {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+              }
+            }
+            buildTypes {
+              release {
+                signingConfig signingConfigs.release
+              }
+            }
+          }
+          `;
+          fs.writeFileSync(gradlePath, gradle
+            .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
+            .replace(/versionName\s+"[^"]+"/, `versionName "${versionName}"`) + signingConfig);
+          if (process.env.GITHUB_ENV) {
+            fs.appendFileSync(process.env.GITHUB_ENV, `APK_VERSION_CODE=${versionCode}\nAPK_VERSION_NAME=${versionName}\n`);
+          }
+          console.log(`Building APK ${versionName} (${versionCode})`);
+          NODE
           mkdir -p assets
           cp public/icons/icon-512.png assets/icon-only.png
           cp public/icons/icon-maskable-512.png assets/icon-foreground.png
@@ -62,21 +129,32 @@ jobs:
           npx capacitor-assets generate --android --iconBackgroundColor '#02266E'
           cp google-services.json android/app/google-services.json
           npx cap sync android
-          node -e "const plugins = require('./android/app/src/main/assets/capacitor.plugins.json'); for (const name of ['@capacitor/push-notifications', '@capacitor/local-notifications', '@capacitor-community/background-geolocation']) { if (!plugins.some(p => p.pkg === name)) throw new Error('Missing Android plugin: ' + name); }"
+          node -e "const plugins = require('./android/app/src/main/assets/capacitor.plugins.json'); for (const name of ['@capacitor/push-notifications', '@capacitor/local-notifications', '@capacitor-community/background-geolocation', '@capacitor/app', '@capacitor/device', '@capacitor/filesystem', '@capacitor-community/file-opener']) { if (!plugins.some(p => p.pkg === name)) throw new Error('Missing Android plugin: ' + name); }"
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" /><uses-permission android:name="android.permission.WAKE_LOCK" /><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /><application#' "$M"
+          sed -i 's#<application#<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" /><uses-permission android:name="android.permission.WAKE_LOCK" /><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /><application#' "$M"
           sed -i 's#<application#<application android:usesCleartextTraffic="false"#' "$M"
+          sed -i 's#</application>#<receiver android:name=".RideMeterWidgetProvider" android:label="Vitify Ride Meter" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/ride_meter_widget_info" /></receiver></application>#' "$M"
           sed -i '0,/<\/activity>/s#</activity>#<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" android:host="pointbreakridesfj.site.je" /></intent-filter></activity>#' "$M"
           grep -c pointbreakridesfj.site.je "$M"
 
       - name: Build APK
         working-directory: mobile/android
-        run: ./gradlew assembleDebug --no-daemon
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Remove signing keystore
+        if: always()
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_PATH:-}" ]; then
+            rm -f "$ANDROID_KEYSTORE_PATH"
+          fi
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk pointbreak.apk
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk pointbreak.apk
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest pointbreak.apk --title "Pointbreak Android app" --notes "Latest Android APK" --latest=false
+          notes="$(printf 'Latest Vitify Rides Android APK.\n\nversionName: %s\nversionCode: %s' "$APK_VERSION_NAME" "$APK_VERSION_CODE")"
+          gh release create apk-latest pointbreak.apk --title "Vitify Rides Android app ${APK_VERSION_NAME}" --notes "$notes" --latest=false

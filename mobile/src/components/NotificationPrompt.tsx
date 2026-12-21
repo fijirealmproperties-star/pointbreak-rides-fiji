@@ -108,7 +108,7 @@ export default function NotificationPrompt() {
         <View style={styles.box}>
           <Text style={styles.title}>🔔 Turn on notifications</Text>
           <Text style={styles.msg}>
-            Tap Allow, then choose "Allow" on the next phone prompt. You will then get ride alerts and Pointbreak messages in your phone's notification panel.
+            Tap Allow, then choose "Allow" on the next phone prompt. You will then get ride alerts and Vitify Rides messages in your phone's notification panel.
           </Text>
           {msg ? <Text style={styles.err}>{msg}</Text> : null}
           <TouchableOpacity style={styles.primary} onPress={allow}>

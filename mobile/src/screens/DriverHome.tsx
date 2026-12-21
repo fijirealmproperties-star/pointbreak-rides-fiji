@@ -15,6 +15,7 @@ import { api, getToken, Ride } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { haversine, requestCurrentLocation, watchCurrentLocation } from "../geo";
 import MapView from "../components/MapView";
+import NoticeBell from "../components/NoticeBell";
 import { enablePush, primeAudio, startRideAlert, stopRideAlert } from "../push";
 
 type Props = {
@@ -44,10 +45,14 @@ export default function DriverHome({ onOpenRide }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState("");
   const [stats, setStats] = useState<DriverStats | null>(null);
+  const [recentRating, setRecentRating] = useState<number | null>(null);
   const [driverPosition, setDriverPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
   const [locationError, setLocationError] = useState("");
   const [locatingLocation, setLocatingLocation] = useState(true);
   const [startingOnline, setStartingOnline] = useState(false);
+  const [sosSending, setSosSending] = useState(false);
+  const [sosSent, setSosSent] = useState(false);
+  const [sosError, setSosError] = useState("");
   const requestRef = useRef<Ride | null>(null);
   const wentOnlineRef = useRef(false);
 
@@ -92,6 +97,15 @@ export default function DriverHome({ onOpenRide }: Props) {
         setSecondsLeft(30);
       };
       onStatus = (ev: any) => {
+        const ratedRide = ev && ev.ride;
+        if (
+          ratedRide &&
+          ratedRide.status === "completed" &&
+          typeof ratedRide.rating === "number"
+        ) {
+          setRecentRating(ratedRide.rating);
+          return;
+        }
         if (!ev || ev.ride_id !== requestRef.current?.id) return;
         if ((ev.status === "cancelled" || ev.status === "declined" || ev.status === "no_driver")) {
           requestRef.current = null;
@@ -300,6 +314,23 @@ export default function DriverHome({ onOpenRide }: Props) {
     }
   }
 
+  async function sendSos() {
+    if (sosSending || sosSent) return;
+    setSosSending(true);
+    setSosError("");
+    try {
+      await api("/drivers/sos", {
+        method: "POST",
+        body: driverPosition ? { lat: driverPosition.lat, lng: driverPosition.lng } : {},
+      });
+      setSosSent(true);
+    } catch (e: any) {
+      setSosError(e.message || "Could not send the SOS alert. Please try again.");
+    } finally {
+      setSosSending(false);
+    }
+  }
+
   async function accept() {
     const ride = requestRef.current;
     if (!ride) return;
@@ -322,12 +353,14 @@ export default function DriverHome({ onOpenRide }: Props) {
     s === "online" ? "Online" : s === "busy" ? "Busy" : "Offline";
 
   const progress = (secondsLeft / 30) * 100;
+  const recentRatingValue =
+    recentRating == null ? 0 : Math.max(1, Math.min(5, Math.round(recentRating)));
 
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>🚕 Pointbreak Driver</Text>
+          <Text style={styles.headerTitle}>🚕 Vitify Driver</Text>
           <Text style={styles.headerSub}>Fiji is the world</Text>
         </View>
         <View style={styles.headerRight}>
@@ -364,7 +397,7 @@ export default function DriverHome({ onOpenRide }: Props) {
                 if (online) api("/drivers/location", { method: "POST", body: { lat: p.lat, lng: p.lng } }).catch(() => {});
               }}
               markers={[
-                { id: "me", lat: driverPosition.lat, lng: driverPosition.lng, color: status === "online" ? colors.green : colors.ocean, label: "You", icon: vehicleIcon },
+                { id: "me", lat: driverPosition.lat, lng: driverPosition.lng, color: status === "online" ? colors.green : colors.ocean, icon: vehicleIcon },
               ]}
             />
             <View style={styles.mapAttribution}>
@@ -415,6 +448,24 @@ export default function DriverHome({ onOpenRide }: Props) {
       >
         {lastRefresh ? (
           <Text style={styles.refreshStamp}>Updated {lastRefresh}</Text>
+        ) : null}
+        {recentRating != null ? (
+          <View style={styles.ratingBanner}>
+            <View style={styles.ratingBannerContent}>
+              <Text style={styles.ratingBannerStars}>
+                {"★".repeat(recentRatingValue)}{"☆".repeat(5 - recentRatingValue)}
+              </Text>
+              <Text style={styles.ratingBannerText}>
+                Rider gave you {recentRatingValue}/5 stars — great job!
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setRecentRating(null)}
+              accessibilityLabel="Dismiss rider rating"
+            >
+              <Text style={styles.ratingBannerDismiss}>×</Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
         {loading ? (
           <View style={{ alignItems: "center", paddingVertical: 10 }}>
@@ -467,12 +518,21 @@ export default function DriverHome({ onOpenRide }: Props) {
                 <Text style={styles.infoValue}>{stats?.total_trips ?? "—"}</Text>
                 <Text style={styles.infoLabel}>Trips</Text>
               </View>
-              <View style={styles.infoCard}>
-                <Text style={styles.infoValue}>
-                  {stats ? fmtFare(stats.total_earnings) : "—"}
+              <NoticeBell variant="tile" />
+            </View>
+            <View style={styles.sosWrap}>
+              <TouchableOpacity
+                style={[styles.sosButton, (sosSending || sosSent) && styles.sosButtonDisabled]}
+                onPress={sendSos}
+                disabled={sosSending || sosSent}
+                accessibilityRole="button"
+                accessibilityLabel="Send SOS alert to admin"
+              >
+                <Text style={styles.sosButtonText}>
+                  {sosSending ? "Sending SOS…" : sosSent ? "SOS SENT TO ADMIN" : "🚨 SOS — ALERT ADMIN"}
                 </Text>
-                <Text style={styles.infoLabel}>Earned</Text>
-              </View>
+              </TouchableOpacity>
+              {sosError ? <Text style={styles.sosError}>{sosError}</Text> : null}
             </View>
           </>
         )}
@@ -589,7 +649,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 12,
     bottom: 12,
-    backgroundColor: "rgba(10,22,40,0.75)",
+    backgroundColor: "rgba(17,28,43,0.75)",
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -643,6 +703,34 @@ const styles = StyleSheet.create({
   },
   infoValue: { color: colors.text, fontSize: typography.body, fontWeight: "800" },
   infoLabel: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 3 },
+  sosWrap: { marginTop: 12, gap: 6 },
+  sosButton: {
+    minHeight: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: colors.coral,
+  },
+  sosButtonDisabled: { opacity: 0.55 },
+  sosButtonText: { color: "#fff", fontSize: typography.body, fontWeight: "900", letterSpacing: 0.5 },
+  sosError: { color: colors.coral, fontSize: typography.small, fontWeight: "700", textAlign: "center" },
+  ratingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.amber,
+    borderRadius: 14,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  ratingBannerContent: { flex: 1, alignItems: "center" },
+  ratingBannerStars: { color: colors.amber, fontSize: 24, fontWeight: "900", letterSpacing: 3 },
+  ratingBannerText: { color: colors.green, fontSize: typography.small, fontWeight: "800", marginTop: 3, textAlign: "center" },
+  ratingBannerDismiss: { color: colors.textMuted, fontSize: 26, paddingHorizontal: 8 },
   busyCard: { alignItems: "center", padding: 20 },
   busyTitle: { color: colors.text, fontSize: typography.heading, fontWeight: "800" },
   busySub: { color: colors.textMuted, fontSize: typography.small, marginTop: 6 },

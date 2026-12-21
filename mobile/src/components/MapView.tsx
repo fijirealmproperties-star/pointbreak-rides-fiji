@@ -2,14 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, StyleSheet, ViewStyle } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { colors } from "../theme";
+import { loadAppearance } from "../appearance";
 import {
   MapMarker,
   MapPoint,
   MapVehicle,
   MAP_STYLE_URL,
+  DARK_MAP_STYLE_URL,
   USE_VECTOR_BASEMAP,
   TILE_URL_TEMPLATE,
+  DARK_TILE_URL_TEMPLATE,
   TILE_ATTRIBUTION,
+  DARK_TILE_ATTRIBUTION,
+  DARK_ROAD_COLOR,
+  DARK_ROAD_CASING,
   ROUTE_COLOR,
   ROUTE_CASING,
   ROUTE_SHADOW,
@@ -53,18 +59,18 @@ ${
     : ""
 }
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: #08131F; }
-  #map { height: 100%; width: 100%; background: #08131F; }
-  .leaflet-container { background: #08131F; font-family: system-ui, sans-serif; }
-  .leaflet-control-attribution { font-size: 9px !important; background: rgba(8,19,31,0.6) !important; color: rgba(255,255,255,0.5) !important; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #111C2B; }
+  #map { height: 100%; width: 100%; background: #111C2B; }
+  .leaflet-container { background: #111C2B; font-family: system-ui, sans-serif; }
+  .leaflet-control-attribution { font-size: 9px !important; background: rgba(17,28,43,0.6) !important; color: rgba(255,249,239,0.5) !important; }
   .leaflet-control-attribution a { color: rgba(255,255,255,0.6) !important; }
   .pb-pin { position: relative; display: flex; flex-direction: column; align-items: center; }
-  .pb-dot { width: 16px; height: 16px; border-radius: 8px; background: var(--c); border: 2px solid #0A1628; box-shadow: 0 1px 3px rgba(0,0,0,0.55); }
-  .pb-tip { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid #0A1628; }
-  .pb-label { margin-top: 2px; background: #0A1628; color: #F7F9FC; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 6px; border: 1px solid #2A3B4D; white-space: nowrap; text-shadow: none; }
+  .pb-dot { width: 16px; height: 16px; border-radius: 8px; background: var(--c); border: 2px solid #111C2B; box-shadow: 0 1px 3px rgba(0,0,0,0.55); }
+  .pb-tip { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid #111C2B; }
+  .pb-label { margin-top: 2px; background: #111C2B; color: #FFF9EF; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 6px; border: 1px solid #40515A; white-space: nowrap; text-shadow: none; }
   .pb-veh { width: 32px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .pb-tri { width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 14px solid var(--c); filter: drop-shadow(0 0 2px rgba(0,0,0,0.5)); }
-  .pb-core { margin-top: -8px; width: 10px; height: 10px; border-radius: 5px; background: #0A1628; border: 2px solid var(--c); }
+  .pb-core { margin-top: -8px; width: 10px; height: 10px; border-radius: 5px; background: #111C2B; border: 2px solid var(--c); }
 </style>
 </head>
 <body>
@@ -74,10 +80,13 @@ var map = null;
 var markerLayer = null;
 var routeLayer = null;
 var vehicleLayer = null;
+var basemapLayer = null;
+var darkMode = true;
 var programmatic = false;
 var userMoved = false;
 var lastCenter = null;
 var lastToken = null;
+var lastRouteSig = null;
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -92,23 +101,9 @@ function initMap() {
     scrollWheelZoom: false,
     doubleClickZoom: true,
   });
-  if (${USE_VECTOR_BASEMAP ? "true" : "false"}) {
-    try {
-      L.maplibreGL({ style: ${JSON.stringify(MAP_STYLE_URL)} }).addTo(map);
-    } catch (e) {
-      // No WebGL on this device — fall back to the raster template.
-      L.tileLayer(${JSON.stringify(TILE_URL_TEMPLATE)}, {
-        maxZoom: 19,
-        attribution: ${JSON.stringify(TILE_ATTRIBUTION)},
-      }).addTo(map);
-    }
-  } else {
-    L.tileLayer(${JSON.stringify(TILE_URL_TEMPLATE)}, {
-      maxZoom: 19,
-      attribution: ${JSON.stringify(TILE_ATTRIBUTION)},
-    }).addTo(map);
-  }
+  setBasemap(true);
   map.setView([-18.1416, 178.4419], 12);
+  observeMapSize();
   markerLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   vehicleLayer = L.layerGroup().addTo(map);
@@ -120,6 +115,70 @@ function initMap() {
       window.ReactNativeWebView.postMessage(JSON.stringify({ t: "map_click", lat: e.latlng.lat, lng: e.latlng.lng }));
     }
   });
+}
+
+function invalidateMapSize() {
+  if (!map) return;
+  requestAnimationFrame(function () {
+    if (map) map.invalidateSize({ pan: false, animate: false });
+  });
+}
+
+function observeMapSize() {
+  var element = document.getElementById("map");
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(invalidateMapSize).observe(element);
+  }
+  window.addEventListener("resize", invalidateMapSize);
+  window.addEventListener("orientationchange", invalidateMapSize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", invalidateMapSize);
+  }
+  setTimeout(invalidateMapSize, 0);
+}
+
+function setBasemap(isDark) {
+  if (!map || darkMode === isDark && basemapLayer) return;
+  if (basemapLayer) map.removeLayer(basemapLayer);
+  darkMode = isDark;
+  if (${USE_VECTOR_BASEMAP ? "true" : "false"}) {
+    try {
+      basemapLayer = L.maplibreGL({
+        style: isDark
+          ? ${JSON.stringify(DARK_MAP_STYLE_URL)}
+          : ${JSON.stringify(MAP_STYLE_URL)}
+      }).addTo(map);
+      if (isDark) {
+        var maplibreMap = basemapLayer.getMaplibreMap();
+        var styleRoads = function () {
+          var style = maplibreMap.getStyle();
+          if (!style || !style.layers) return;
+          style.layers.forEach(function (layer) {
+            if (layer.type !== "line" || layer["source-layer"] !== "transportation" ||
+                !/^(highway|road)_/.test(layer.id)) return;
+            maplibreMap.setPaintProperty(
+              layer.id,
+              "line-color",
+              layer.id.endsWith("_casing") ? "${DARK_ROAD_CASING}" : "${DARK_ROAD_COLOR}"
+            );
+          });
+        };
+        if (maplibreMap.isStyleLoaded()) styleRoads();
+        else maplibreMap.once("style.load", styleRoads);
+      }
+      return;
+    } catch (e) {
+      // No WebGL on this device — fall back to the matching raster style.
+    }
+  }
+  basemapLayer = L.tileLayer(isDark
+    ? ${JSON.stringify(DARK_TILE_URL_TEMPLATE)}
+    : ${JSON.stringify(TILE_URL_TEMPLATE)}, {
+    maxZoom: 19,
+    attribution: isDark
+      ? ${JSON.stringify(DARK_TILE_ATTRIBUTION)}
+      : ${JSON.stringify(TILE_ATTRIBUTION)},
+  }).addTo(map);
 }
 
 function applyState(s) {
@@ -141,7 +200,7 @@ function applyState(s) {
 
   function sv(i){var ok=['🚗','🚕','🚙','🛻','🚐','🚌','🚘'];return '<div style="font-size:28px;line-height:32px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))">' + (ok.indexOf(i)>=0?i:'🚗') + '</div>';}
 (s.markers || []).forEach(function (m) {
-    var c = m.color || "#0066CC";
+    var c = m.color || "#2E7D73";
     var emo = "font-size:28px;line-height:32px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))";
     var html = m.icon
       ? '<div style="display:flex;flex-direction:column;align-items:center">' + (['🚗','🚕','🚙','🛻','🚐','🚌','🚘'].indexOf(m.icon) >= 0 ? sv(m.icon) : '<div style="' + emo + '">' + esc(m.icon) + '</div>') +
@@ -157,7 +216,7 @@ function applyState(s) {
   });
 
   if (s.vehicle) {
-    var c = s.vehicle.color || "#FF6B35";
+    var c = s.vehicle.color || "#B98B4B";
     var ang = (s.vehicle.angle || s.vehicleAngle || 0) % 360;
     var vhtml = '<div style="width:36px;height:44px;display:flex;align-items:center;justify-content:center">' + sv(s.vehicle.icon) + '</div>';
     L.marker([s.vehicle.lat, s.vehicle.lng], {
@@ -167,25 +226,40 @@ function applyState(s) {
     }).addTo(vehicleLayer);
   }
 
-  if (bounds) {
+  var routeSig = s.route && s.route.length >= 2
+    ? s.route.map(function (p) { return p.lat + "," + p.lng; }).join("|")
+    : "none";
+  var routeChanged = routeSig !== lastRouteSig;
+  lastRouteSig = routeSig;
+  var tokenChanged = lastToken !== s.recenterToken;
+  var centerChanged = !lastCenter ||
+    Math.abs(lastCenter.lat - s.center.lat) > 0.00001 ||
+    Math.abs(lastCenter.lng - s.center.lng) > 0.00001;
+
+  if (bounds && (routeChanged || tokenChanged)) {
     programmatic = true;
     map.fitBounds(bounds, { padding: [36, 36] });
-  } else if (s.center) {
-    var tokenChanged = lastToken !== s.recenterToken;
-    var centerChanged = !lastCenter ||
-      Math.abs(lastCenter.lat - s.center.lat) > 0.001 ||
-      Math.abs(lastCenter.lng - s.center.lng) > 0.001;
-    if (tokenChanged || centerChanged || !userMoved) {
+    if (s.center) lastCenter = { lat: s.center.lat, lng: s.center.lng };
+  } else if (s.center && (!userMoved || tokenChanged)) {
+    if (bounds && centerChanged) {
+      programmatic = true;
+      map.panTo([s.center.lat, s.center.lng], { animate: false });
+      lastCenter = { lat: s.center.lat, lng: s.center.lng };
+    } else if (!bounds && (tokenChanged || centerChanged || !userMoved)) {
       programmatic = true;
       map.setView([s.center.lat, s.center.lng], s.zoom, { animate: false });
       lastCenter = { lat: s.center.lat, lng: s.center.lng };
     }
-    lastToken = s.recenterToken;
   }
+  lastToken = s.recenterToken;
 }
 
 initMap();
+window.__pb_invalidateMapSize = invalidateMapSize;
 window.__pb_setState = applyState;
+window.__pb_setAppearance = function (mode) {
+  setBasemap(mode === "dark");
+};
 if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
   window.ReactNativeWebView.postMessage("ready");
 }
@@ -206,8 +280,22 @@ export default function MapView({
 }: Props) {
   const webRef = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
   const clickRef = useRef(onMapClick);
   clickRef.current = onMapClick;
+
+  useEffect(() => {
+    loadAppearance().then((mode) => setDarkMode(mode === "dark")).catch((error) => {
+      console.warn("Could not load the saved map appearance.", error);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !webRef.current) return;
+    webRef.current.injectJavaScript(
+      "window.__pb_setAppearance(" + JSON.stringify(darkMode ? "dark" : "light") + "); true;"
+    );
+  }, [darkMode, ready]);
 
   const payload = useMemo(
     () => mapStateFromProps({ center, zoom, markers, route, vehicle, vehicleAngle, pinMode: !!onMapClick, recenterToken }),
@@ -222,7 +310,10 @@ export default function MapView({
   }, [payload, ready]);
 
   return (
-    <View style={[styles.container, style]}>
+    <View
+      style={[styles.container, style]}
+      onLayout={() => webRef.current?.injectJavaScript("window.__pb_invalidateMapSize(); true;")}
+    >
       <WebView
         ref={webRef}
         originWhitelist={["*"]}

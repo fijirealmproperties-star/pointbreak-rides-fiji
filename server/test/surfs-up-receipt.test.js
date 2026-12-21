@@ -44,6 +44,7 @@ test('a driver can email a Surfs Up Meter receipt once for a finished trip', asy
     VALUES (1,'driver-id','SURFS_UP_day',12.5,900,8.25,'finished','2026-11-17 01:00:00')
   `).run();
   const app = express();
+  app.locals.db = db;
   app.use(express.json());
   app.use('/api/drivers', require('../src/routes/drivers')(db, {}));
   const server = await new Promise((resolve) => {

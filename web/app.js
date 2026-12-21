@@ -8,10 +8,20 @@ let rides = [];
 let drivers = [];
 let liveRiders = [];
 let guestBookings = [];
+let emergencyAlerts = [];
+let seenEmergencyAlertIds = new Set();
+let hasLoadedEmergencyAlerts = false;
+let emergencyAlertsLoading = false;
+let emergencyAudioContext = null;
+let emergencyAudioEnabled = false;
+let ringingSosAlertIds = new Set();
+let sosAlarmTimer = null;
 let websiteContent = null;
 let websitePosts = [];
 let websiteMedia = [];
+let websiteCoverPresets = [];
 let cmsHeroImageId = null;
+let cmsHeroImagePreset = null;
 let cmsAboutImageId = null;
 let cmsBackgroundImageId = null;
 let cmsPostImageId = null;
@@ -35,8 +45,9 @@ const cmsPreviewUrls = new Map();
 const websiteAdminMode = window.location.pathname.startsWith('/website-admin');
 let websiteAdminToken = localStorage.getItem('pb_website_admin_token') || null;
 let websiteAdminRefresh = localStorage.getItem('pb_website_admin_refresh') || null;
-let websiteAdminEmail = localStorage.getItem('pb_website_admin_email') || null;
-let websiteAdminPreviewMode = !(websiteAdminToken && websiteAdminEmail);
+let websiteAdminUsername = localStorage.getItem('pb_website_admin_username') ||
+  localStorage.getItem('pb_website_admin_email') || null;
+let websiteAdminPreviewMode = !(websiteAdminToken && websiteAdminUsername);
 let websiteAdminAuthVisible = false;
 // "Keep me logged in" unticked: the admin sign-in only lasts for this browser session.
 if (localStorage.getItem('pb_admin_keep') === '0' && !sessionStorage.getItem('pb_admin_sess')) {
@@ -96,15 +107,17 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
   if (websiteAdminMode) {
     document.body.classList.add('website-admin-mode');
-    document.title = 'Pointbreak Website Admin';
+    document.title = 'Vitify Rides Website Admin';
     document.querySelector('.header-subtitle').textContent = 'Website Editor';
     initializeWebsiteBuilder();
+    websiteAdminAuthVisible = !(websiteAdminToken && websiteAdminUsername);
     renderWebsiteAdminState();
-    if (websiteAdminToken && websiteAdminEmail) {
+    if (websiteAdminToken && websiteAdminUsername) {
       showTab('website');
       loadWebsiteEditor();
     } else {
       loadWebsiteEditorPreview();
+      loadWebsiteAdminStatus();
     }
     return;
   }
@@ -161,12 +174,12 @@ async function refreshWebsiteAdminToken() {
 }
 
 function renderWebsiteAdminState() {
-  const signedIn = !!(websiteAdminToken && websiteAdminEmail);
+  const signedIn = !!(websiteAdminToken && websiteAdminUsername);
   websiteAdminPreviewMode = !signedIn;
   document.getElementById('admin-login-screen').hidden = true;
   document.getElementById('website-admin-auth-screen').hidden = signedIn || !websiteAdminAuthVisible;
   document.getElementById('admin-dashboard').hidden = !signedIn && websiteAdminAuthVisible;
-  document.getElementById('website-admin-account').textContent = signedIn ? websiteAdminEmail : 'Preview mode · not saved';
+  document.getElementById('website-admin-account').textContent = signedIn ? websiteAdminUsername : 'Preview mode · not saved';
   document.getElementById('cms-preview-banner').hidden = signedIn;
   document.getElementById('website-admin-signin').hidden = signedIn;
   document.getElementById('website-admin-password-change').hidden = !signedIn;
@@ -190,7 +203,10 @@ function initializeWebsiteBuilder() {
     websitePreviewSentImages.post = null;
     queueWebsitePreviewUpdate();
   });
-  document.getElementById('cms-theme-preset').addEventListener('change', applyWebsiteThemePreset);
+  ['background', 'surface', 'accent', 'text', 'border'].forEach((name) => {
+    document.getElementById(`cms-theme-${name}`).addEventListener('input', syncWebsiteThemePreset);
+  });
+  renderWebsiteThemeThumbnails();
   renderWebsiteSectionOrder(cmsSectionOrder);
   renderWebsiteLinkFields([]);
 }
@@ -302,30 +318,22 @@ function openWebsiteAdminAuth() {
   loadWebsiteAdminStatus();
 }
 
-function closeWebsiteAdminAuth() {
-  websiteAdminAuthVisible = false;
-  renderWebsiteAdminState();
-  if (websiteAdminPreviewMode) loadWebsiteEditorPreview();
-}
-
 async function loadWebsiteAdminStatus() {
   const status = document.getElementById('website-admin-login-status');
-  const setupForm = document.getElementById('website-admin-setup');
+  const signupForm = document.getElementById('website-admin-signup');
   const loginForm = document.getElementById('website-admin-login');
   try {
     const response = await nativeFetch(`${API_URL}/api/website-auth/status`, { cache: 'no-store' });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not check website admin setup');
-    if (data.setupRequired) {
+    if (data.signupRequired) {
       loginForm.hidden = true;
-      setupForm.hidden = !data.setupConfigured;
-      status.textContent = data.setupConfigured
-        ? 'Create the first independent website admin account.'
-        : 'The owner must configure WEBSITE_ADMIN_SETUP_KEY on the server before creating the first website admin.';
+      signupForm.hidden = false;
+      status.textContent = 'Create the first independent website admin account.';
       status.className = 'register-status';
     } else {
       loginForm.hidden = false;
-      setupForm.hidden = true;
+      signupForm.hidden = true;
       status.textContent = '';
       status.className = 'register-status';
     }
@@ -338,10 +346,11 @@ async function loadWebsiteAdminStatus() {
 function saveWebsiteAdminSession(data) {
   websiteAdminToken = data.accessToken;
   websiteAdminRefresh = data.refreshToken;
-  websiteAdminEmail = data.user.email;
+  websiteAdminUsername = data.user.username || data.user.email;
   localStorage.setItem('pb_website_admin_token', websiteAdminToken);
   localStorage.setItem('pb_website_admin_refresh', websiteAdminRefresh);
-  localStorage.setItem('pb_website_admin_email', websiteAdminEmail);
+  localStorage.setItem('pb_website_admin_username', websiteAdminUsername);
+  localStorage.removeItem('pb_website_admin_email');
   websiteAdminAuthVisible = false;
   renderWebsiteAdminState();
   showTab('website');
@@ -351,13 +360,13 @@ function saveWebsiteAdminSession(data) {
 async function websiteAdminLogin(event) {
   event.preventDefault();
   const status = document.getElementById('website-admin-login-status');
-  const email = document.getElementById('website-admin-email').value.trim();
+  const username = document.getElementById('website-admin-username').value.trim();
   const password = document.getElementById('website-admin-password').value;
   try {
     const response = await nativeFetch(`${API_URL}/api/website-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username, password }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Website admin sign-in failed');
@@ -369,23 +378,21 @@ async function websiteAdminLogin(event) {
   }
 }
 
-async function setupWebsiteAdmin(event) {
+async function signupWebsiteAdmin(event) {
   event.preventDefault();
   const status = document.getElementById('website-admin-login-status');
-  const setupKey = document.getElementById('website-admin-setup-key').value;
-  const email = document.getElementById('website-admin-setup-email').value.trim();
-  const password = document.getElementById('website-admin-setup-password').value;
+  const username = document.getElementById('website-admin-signup-username').value.trim();
+  const password = document.getElementById('website-admin-signup-password').value;
   try {
-    const response = await nativeFetch(`${API_URL}/api/website-auth/setup`, {
+    const response = await nativeFetch(`${API_URL}/api/website-auth/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ setupKey, email, password }),
+      body: JSON.stringify({ username, password }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not create the website admin');
     saveWebsiteAdminSession(data);
-    document.getElementById('website-admin-setup-key').value = '';
-    document.getElementById('website-admin-setup-password').value = '';
+    document.getElementById('website-admin-signup-password').value = '';
   } catch (error) {
     status.textContent = error.message || 'Could not create the website admin';
     status.className = 'register-status error';
@@ -395,14 +402,16 @@ async function setupWebsiteAdmin(event) {
 function websiteAdminLogout() {
   websiteAdminToken = null;
   websiteAdminRefresh = null;
-  websiteAdminEmail = null;
+  websiteAdminUsername = null;
   localStorage.removeItem('pb_website_admin_token');
   localStorage.removeItem('pb_website_admin_refresh');
+  localStorage.removeItem('pb_website_admin_username');
   localStorage.removeItem('pb_website_admin_email');
-  websiteAdminAuthVisible = false;
+  websiteAdminAuthVisible = true;
   cmsPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
   cmsPreviewUrls.clear();
   renderWebsiteAdminState();
+  loadWebsiteAdminStatus();
   loadWebsiteEditorPreview();
 }
 
@@ -426,6 +435,7 @@ async function changeWebsiteAdminPassword() {
 }
 
 async function adminLogin() {
+  enableEmergencySound();
   const phone = document.getElementById('adm-phone').value.trim();
   const password = document.getElementById('adm-password').value;
   const status = document.getElementById('admin-status');
@@ -489,6 +499,163 @@ async function loadNotices() {
   } catch (e) { /* ignore */ }
 }
 
+function renderEmergencyAlerts() {
+  const box = document.getElementById('emergency-alert-list');
+  const count = document.getElementById('emergency-alert-count');
+  const clearButton = document.getElementById('emergency-alert-clear');
+  if (!box) return;
+  const alerts = Array.isArray(emergencyAlerts) ? emergencyAlerts : [];
+  if (count) count.textContent = alerts.length ? `${alerts.length} recent` : 'No alerts';
+  if (clearButton) clearButton.disabled = alerts.length === 0;
+  if (!alerts.length) {
+    box.innerHTML = '<p class="empty">No emergency alerts received.</p>';
+    return;
+  }
+  box.innerHTML = alerts.map((alert) => {
+    const lat = alert.driver_lat == null ? NaN : Number(alert.driver_lat);
+    const lng = alert.driver_lng == null ? NaN : Number(alert.driver_lng);
+    const alertTitle = alert.alert_type === 'sos'
+      ? `SOS · ${alert.ride_id ? alert.ride_status || 'Active ride' : 'No active ride'}`
+      : `EMERGENCY · ${alert.ride_status || 'Active ride'}`;
+    const locationLink = Number.isFinite(lat) && Number.isFinite(lng)
+      ? `<a href="https://maps.google.com/?q=${lat},${lng}" ${alert.alert_type === 'sos' ? `data-sos-alert-id="${escapeHtml(alert.id)}"` : ''} target="_blank" rel="noopener noreferrer">Open driver location ↗</a>`
+      : '<span class="admin-hint">Driver location unavailable</span>';
+    return `
+      <article class="emergency-alert-card">
+        <div class="emergency-alert-heading">
+          <strong>🚨 ${escapeHtml(alertTitle)}</strong>
+          <time>${escapeHtml(alert.created_at || 'Time unavailable')} UTC</time>
+        </div>
+        <div class="emergency-alert-details">
+          <p><b>Driver:</b> ${escapeHtml(alert.driver_name)} · ${escapeHtml(alert.driver_phone)}</p>
+          <p><b>Vehicle:</b> ${escapeHtml(alert.vehicle_model || 'Unavailable')} · ${escapeHtml(alert.license_plate || 'No plate recorded')}</p>
+          <p><b>Rider:</b> ${alert.rider_name ? `${escapeHtml(alert.rider_name)} · ${escapeHtml(alert.rider_phone || 'Unavailable')}` : 'No active rider'}</p>
+          <p><b>Pickup:</b> ${escapeHtml(alert.pickup_place || 'Unavailable')}</p>
+          <p><b>Destination:</b> ${escapeHtml(alert.dropoff_place || 'Unavailable')}</p>
+          <p><b>Ride ID:</b> ${escapeHtml(alert.ride_id || 'No active ride')}</p>
+        </div>
+        <div class="emergency-alert-location">${locationLink}</div>
+      </article>`;
+  }).join('');
+  if (!box.dataset.sosAlarmHandler) {
+    box.dataset.sosAlarmHandler = 'true';
+    box.addEventListener('click', (event) => {
+      const link = event.target.closest && event.target.closest('a[data-sos-alert-id]');
+      if (link && box.contains(link)) acknowledgeSosAlert(link.dataset.sosAlertId);
+    });
+  }
+}
+
+function playEmergencyAlertSound() {
+  if (!emergencyAudioEnabled || !emergencyAudioContext || !ringingSosAlertIds.size) return;
+  const ctx = emergencyAudioContext;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  const now = ctx.currentTime;
+  [880, 660, 880, 660, 880, 660].forEach((frequency, index) => {
+    const start = now + index * 0.2;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.17);
+  });
+}
+
+function startSosAlarm() {
+  if (!ringingSosAlertIds.size || !emergencyAudioEnabled || sosAlarmTimer) return;
+  playEmergencyAlertSound();
+  sosAlarmTimer = setInterval(playEmergencyAlertSound, 1800);
+}
+
+function acknowledgeSosAlert(alertId) {
+  ringingSosAlertIds.delete(alertId);
+  if (!ringingSosAlertIds.size && sosAlarmTimer) {
+    clearInterval(sosAlarmTimer);
+    sosAlarmTimer = null;
+  }
+}
+
+function enableEmergencySound() {
+  const status = document.getElementById('emergency-sound-status');
+  const button = document.getElementById('emergency-sound-enable');
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Audio is not supported by this browser.');
+    emergencyAudioContext = emergencyAudioContext || new AudioContextClass();
+    emergencyAudioContext.resume().then(() => {
+      emergencyAudioEnabled = true;
+      if (status) status.textContent = 'SOS sound is enabled for new driver alerts.';
+      if (button) button.textContent = 'SOS sound enabled';
+      startSosAlarm();
+    }).catch(() => {
+      if (status) status.textContent = 'Could not enable alert sound. Check your browser audio settings.';
+    });
+  } catch (error) {
+    if (status) status.textContent = error.message || 'Could not enable alert sound.';
+  }
+}
+
+async function loadEmergencyAlerts() {
+  if (!adminToken || emergencyAlertsLoading) return;
+  const count = document.getElementById('emergency-alert-count');
+  emergencyAlertsLoading = true;
+  try {
+    const res = await fetch(`${API_URL}/api/admin/emergency-alerts`, {
+      headers: { 'Authorization': `Bearer ${adminToken}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+    const nextAlerts = Array.isArray(data.alerts) ? data.alerts : [];
+    if (hasLoadedEmergencyAlerts) {
+      nextAlerts.forEach((alert) => {
+        if (alert.alert_type === 'sos' && !seenEmergencyAlertIds.has(alert.id)) {
+          ringingSosAlertIds.add(alert.id);
+        }
+      });
+    }
+    nextAlerts.forEach((alert) => seenEmergencyAlertIds.add(alert.id));
+    startSosAlarm();
+    emergencyAlerts = nextAlerts;
+    hasLoadedEmergencyAlerts = true;
+    renderEmergencyAlerts();
+  } catch (error) {
+    if (count) count.textContent = 'Could not refresh';
+    console.warn('Could not refresh emergency alerts:', error.message);
+  } finally {
+    emergencyAlertsLoading = false;
+  }
+}
+
+async function clearEmergencyAlerts() {
+  if (!adminToken || !emergencyAlerts.length) return;
+  if (!confirm('Clear all active emergency alerts from the dashboard? They will remain in the records.')) return;
+  const button = document.getElementById('emergency-alert-clear');
+  if (button) button.disabled = true;
+  try {
+    const res = await fetch(`${API_URL}/api/admin/emergency-alerts/clear`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${adminToken}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+    ringingSosAlertIds.clear();
+    if (sosAlarmTimer) {
+      clearInterval(sosAlarmTimer);
+      sosAlarmTimer = null;
+    }
+    await loadEmergencyAlerts();
+  } catch (error) {
+    if (button) button.disabled = false;
+    alert(error.message || 'Could not clear emergency alerts');
+  }
+}
+
 async function deleteNotice(id) {
   if (!adminToken || !confirm('Remove this notice from users\' bells?')) return;
   await fetch(`${API_URL}/api/admin/notices/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + adminToken } });
@@ -498,8 +665,8 @@ async function deleteNotice(id) {
 const NOTICE_TEMPLATES = [
   ['Weather warning', 'Heavy rain is expected. Please drive carefully and allow extra time for trips.'],
   ['Busy area', 'High demand right now. Drivers, head to busy areas to pick up more rides.'],
-  ['Special offer', 'Ride with Pointbreak today and enjoy a special offer. Book your next ride now!'],
-  ['Scheduled maintenance', 'Pointbreak will have a short maintenance break tonight. Thank you for your patience.'],
+  ['Special offer', 'Ride with Vitify Rides today and enjoy a special offer. Book your next ride now!'],
+  ['Scheduled maintenance', 'Vitify Rides will have a short maintenance break tonight. Thank you for your patience.'],
 ];
 function noticeCount() {
   const el = document.getElementById('notice-count');
@@ -627,6 +794,7 @@ function renderAccounts() {
         <td><button class="reg-btn reg-btn-ghost" onclick="viewAccount('${id}')">View</button>
         <button class="reg-btn reg-btn-ghost" onclick="messageAccount('${id}')">Message</button>
         <button class="reg-btn reg-btn-ghost" onclick="setEmail('${id}')">Email</button>
+        <button class="reg-btn reg-btn-ghost" onclick="resetDevices('${id}')">Reset device</button>
         <button class="reg-btn reg-btn-ghost" onclick="resetPassword('${id}')">Reset password</button>
         <button class="reg-btn reg-btn-ghost" onclick="toggleSuspend('${id}')">${u.suspended ? 'Restore' : 'Suspend'}</button>
         <button class="reg-btn" style="background:#c0392b" onclick="deleteAccount('${id}')">Delete</button></td></tr>`;
@@ -746,6 +914,15 @@ async function resetPassword(id) {
   } catch (e) { acctMsg(e.message, false); }
 }
 
+async function resetDevices(id) {
+  const u = accounts.find(x => x.id === id);
+  if (!u || !confirm(`Reset device access for ${u.name} (${u.role})? This signs them out on all devices. They can sign in again after the reset.`)) return;
+  try {
+    const r = await acctApi(`/users/${encodeURIComponent(id)}/reset-device`, 'POST');
+    acctMsg(`Device access reset for ${u.name}. ${r.devicesReset || 0} device(s) cleared; all sessions were signed out.`, true);
+  } catch (e) { acctMsg(e.message, false); }
+}
+
 async function toggleSuspend(id) {
   const u = accounts.find(x => x.id === id);
   if (!u) return;
@@ -848,6 +1025,7 @@ async function loadCounts() {
 async function loadInitialData() {
   loadCounts();
   loadNotices();
+  loadEmergencyAlerts();
   loadAccounts();
   loadGuestBookings();
   try {
@@ -929,6 +1107,7 @@ async function pollData() {
   if (!adminToken || !adminUserName) return;
   loadCounts();
   loadGuestBookings();
+  loadEmergencyAlerts();
   try {
     const headers = adminToken ? { 'Authorization': `Bearer ${adminToken}` } : {};
     const [ridesRes, driversRes] = await Promise.all([
@@ -1543,6 +1722,17 @@ function setCmsImagePreview(elementId, nameId, imageId, media) {
     });
 }
 
+function setWebsiteHeroPresetPreview(url, name) {
+  const image = document.getElementById('cms-hero-preview');
+  const clearButton = document.getElementById('cms-clear-hero');
+  const label = document.getElementById('cms-hero-name');
+  image.hidden = !url;
+  if (url) image.src = new URL(url, API_URL).href;
+  else image.removeAttribute('src');
+  label.textContent = name || '';
+  clearButton.hidden = !url || cmsHeroImagePreset === 'classic';
+}
+
 async function loadWebsiteEditorPreview() {
   const status = document.getElementById('website-content-status');
   websiteAdminPreviewMode = true;
@@ -1646,6 +1836,9 @@ function fillWebsiteContentForm(content) {
     document.getElementById(`cms-ride-body-${index}`).value = ride.body || '';
   });
   cmsHeroImageId = content.heroImageId || null;
+  cmsHeroImagePreset = content.heroImagePreset || null;
+  const selectedCover = websiteCoverPresets.find((cover) => cover.id === cmsHeroImagePreset);
+  cmsHeroPreviewUrl = content.heroImageUrl || (selectedCover && selectedCover.imageUrl) || null;
   cmsAboutImageId = content.aboutImageId || null;
   cmsAboutPreviewUrl = content.aboutImageUrl ||
     (cmsAboutImageId ? `/api/website/media/${encodeURIComponent(cmsAboutImageId)}` : null);
@@ -1657,11 +1850,11 @@ function fillWebsiteContentForm(content) {
   document.getElementById('cms-theme-text').value = theme.textColor || '#FFFFFF';
   document.getElementById('cms-theme-border').value = theme.borderColor || '#2A3B4D';
   document.getElementById('cms-theme-radius').value = String(theme.borderRadius == null ? 12 : theme.borderRadius);
-  document.getElementById('cms-theme-preset').value = 'custom';
   cmsBackgroundImageId = theme.backgroundImageId || null;
   cmsBackgroundPreviewUrl = theme.backgroundImageUrl ||
     (cmsBackgroundImageId ? `/api/website/media/${encodeURIComponent(cmsBackgroundImageId)}` : null);
   setWebsiteBackgroundPreview(cmsBackgroundPreviewUrl, cmsBackgroundImageId ? 'Current website background photo' : '');
+  syncWebsiteThemePreset(theme.preset);
   cmsSectionOrder = Array.isArray(content.sectionOrder)
     ? [...content.sectionOrder]
     : Object.keys(websiteSectionNames);
@@ -1670,18 +1863,153 @@ function fillWebsiteContentForm(content) {
 }
 
 const websiteThemePresets = {
-  lagoon: { backgroundColor: '#10243B', surfaceColor: '#1A2B3D', accentColor: '#2EB2A5', textColor: '#FFFFFF', borderColor: '#3A5264' },
-  coral: { backgroundColor: '#251B28', surfaceColor: '#382532', accentColor: '#E88972', textColor: '#FFF7EF', borderColor: '#594151' },
-  earth: { backgroundColor: '#19261C', surfaceColor: '#263629', accentColor: '#D0A66B', textColor: '#FFF9EF', borderColor: '#48543F' },
+  custom: { label: 'Custom design', decoration: '✦', colors: { backgroundColor: '#0A1628', surfaceColor: '#1A2B3D', accentColor: '#33AADD', textColor: '#FFFFFF', borderColor: '#2A3B4D' } },
+  lagoon: { label: 'Lagoon', decoration: '🌊', colors: { backgroundColor: '#10243B', surfaceColor: '#1A2B3D', accentColor: '#2EB2A5', textColor: '#FFFFFF', borderColor: '#3A5264' } },
+  coral: { label: 'Coral sunset', decoration: '🌺', colors: { backgroundColor: '#251B28', surfaceColor: '#382532', accentColor: '#E88972', textColor: '#FFF7EF', borderColor: '#594151' } },
+  earth: { label: 'Island earth', decoration: '🌿', colors: { backgroundColor: '#19261C', surfaceColor: '#263629', accentColor: '#D0A66B', textColor: '#FFF9EF', borderColor: '#48543F' } },
+  'fiji-day': { label: 'Fiji Day', decoration: '🇫🇯', colors: { backgroundColor: '#082B3A', surfaceColor: '#124253', accentColor: '#F3C548', textColor: '#FFFFFF', borderColor: '#376273' } },
+  halloween: { label: 'Halloween', decoration: '🎃', colors: { backgroundColor: '#1B1026', surfaceColor: '#2A1B38', accentColor: '#FF7518', textColor: '#FFF7E6', borderColor: '#55335D' } },
+  christmas: { label: 'Christmas', decoration: '🎄', colors: { backgroundColor: '#10251D', surfaceColor: '#1D3829', accentColor: '#C8393B', textColor: '#FFF8E8', borderColor: '#42664C' } },
+  easter: { label: 'Easter', decoration: '🐣', colors: { backgroundColor: '#2A2030', surfaceColor: '#3A2D43', accentColor: '#E6A7C6', textColor: '#FFF9EF', borderColor: '#624D68' } },
+  eid: { label: 'Eid', decoration: '🌙', colors: { backgroundColor: '#0D1C2C', surfaceColor: '#182B3D', accentColor: '#D4AF37', textColor: '#FFF9E8', borderColor: '#3B5266' } },
+  diwali: { label: 'Diwali', decoration: '🪔', colors: { backgroundColor: '#271422', surfaceColor: '#3B1F2D', accentColor: '#FF9B38', textColor: '#FFF8E8', borderColor: '#664454' } },
+  'black-friday': { label: 'Black Friday', decoration: '🏷️', colors: { backgroundColor: '#111318', surfaceColor: '#1F232B', accentColor: '#F5C451', textColor: '#FFFFFF', borderColor: '#424852' } },
+  sale: { label: 'Sale', decoration: '％', colors: { backgroundColor: '#28151C', surfaceColor: '#3D2029', accentColor: '#FF5C7A', textColor: '#FFF7F8', borderColor: '#64404C' } },
+  'festive-season': { label: 'Festive season', decoration: '✨', colors: { backgroundColor: '#102521', surfaceColor: '#1B3831', accentColor: '#E7BD53', textColor: '#FFF8E8', borderColor: '#425C4D' } },
+  climate: { label: 'Climate action', decoration: '🌱', colors: { backgroundColor: '#0F2827', surfaceColor: '#1A3A37', accentColor: '#6CCB85', textColor: '#F3FFF5', borderColor: '#3E6056' } },
+  cancer: { label: 'Cancer awareness', decoration: '🎗️', colors: { backgroundColor: '#191C2A', surfaceColor: '#282D40', accentColor: '#F28DB2', textColor: '#FFF8FC', borderColor: '#494A63' } },
+  'new-year': { label: 'New Year', decoration: '🎆', colors: { backgroundColor: '#17162F', surfaceColor: '#272647', accentColor: '#FFD166', textColor: '#F9F7FF', borderColor: '#4C4A75' } },
+  valentines: { label: "Valentine's Day", decoration: '💗', colors: { backgroundColor: '#251629', surfaceColor: '#39223D', accentColor: '#F06A9B', textColor: '#FFF5FA', borderColor: '#644057' } },
 };
 
-function applyWebsiteThemePreset() {
-  const preset = websiteThemePresets[document.getElementById('cms-theme-preset').value];
+function websiteThemeColorsFromForm() {
+  return {
+    backgroundColor: cmsFieldValue('cms-theme-background').toUpperCase(),
+    surfaceColor: cmsFieldValue('cms-theme-surface').toUpperCase(),
+    accentColor: cmsFieldValue('cms-theme-accent').toUpperCase(),
+    textColor: cmsFieldValue('cms-theme-text').toUpperCase(),
+    borderColor: cmsFieldValue('cms-theme-border').toUpperCase(),
+  };
+}
+
+function renderWebsiteThemeThumbnails() {
+  const container = document.getElementById('cms-theme-thumbnails');
+  if (!container) return;
+  container.replaceChildren();
+  Object.entries(websiteThemePresets).forEach(([name, preset]) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'cms-theme-thumb';
+    card.dataset.preset = name;
+    card.setAttribute('aria-pressed', 'false');
+    card.setAttribute('aria-label', `${preset.label} theme${name === 'custom' ? '' : ` with ${preset.decoration} decorations`}`);
+    Object.entries({
+      '--thumb-bg': preset.colors.backgroundColor,
+      '--thumb-surface': preset.colors.surfaceColor,
+      '--thumb-accent': preset.colors.accentColor,
+      '--thumb-text': preset.colors.textColor,
+    }).forEach(([property, value]) => card.style.setProperty(property, value));
+
+    const artwork = document.createElement('span');
+    artwork.className = 'cms-theme-thumb-art';
+    const nav = document.createElement('i');
+    nav.className = 'cms-theme-thumb-nav';
+    const lines = document.createElement('i');
+    lines.className = 'cms-theme-thumb-lines';
+    const cta = document.createElement('i');
+    cta.className = 'cms-theme-thumb-cta';
+    const decoration = document.createElement('span');
+    decoration.className = 'cms-theme-thumb-decoration';
+    decoration.textContent = preset.decoration;
+    artwork.append(nav, lines, cta, decoration);
+    const label = document.createElement('span');
+    label.className = 'cms-theme-thumb-name';
+    label.textContent = preset.label;
+    const swatches = document.createElement('span');
+    swatches.className = 'cms-theme-thumb-swatches';
+    [preset.colors.backgroundColor, preset.colors.surfaceColor, preset.colors.accentColor].forEach((color) => {
+      const swatch = document.createElement('i');
+      swatch.style.backgroundColor = color;
+      swatches.append(swatch);
+    });
+    card.append(artwork, label, swatches);
+    card.addEventListener('click', () => applyWebsiteThemePreset(name));
+    container.append(card);
+  });
+  syncWebsiteThemePreset(document.getElementById('cms-theme-preset').value);
+}
+
+function renderWebsiteCoverPresets() {
+  const container = document.getElementById('cms-cover-presets');
+  if (!container) return;
+  container.replaceChildren();
+  websiteCoverPresets.forEach((cover) => {
+    if (!cover || typeof cover.id !== 'string' || typeof cover.imageUrl !== 'string') return;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'cms-cover-card';
+    card.setAttribute('aria-pressed', String(cover.id === cmsHeroImagePreset));
+    card.setAttribute('aria-label', `${cover.name}; use matching ${cover.websiteThemeLabel} theme`);
+    card.addEventListener('click', () => selectWebsiteCoverPreset(cover.id));
+
+    const image = document.createElement('img');
+    image.src = new URL(cover.imageUrl, API_URL).href;
+    image.alt = '';
+    image.loading = 'lazy';
+    const name = document.createElement('span');
+    name.className = 'cms-cover-name';
+    name.textContent = cover.name;
+    const theme = document.createElement('span');
+    theme.className = 'cms-cover-theme';
+    theme.textContent = `Matches ${cover.websiteThemeLabel} theme`;
+    card.append(image, name, theme);
+    container.appendChild(card);
+  });
+}
+
+function selectWebsiteCoverPreset(presetId) {
+  const cover = websiteCoverPresets.find((item) => item.id === presetId);
+  if (!cover) return;
+  cmsHeroImageId = null;
+  cmsHeroImagePreset = cover.id;
+  cmsHeroPreviewUrl = cover.imageUrl;
+  setWebsiteHeroPresetPreview(cmsHeroPreviewUrl, cover.name);
+  applyWebsiteThemePreset(cover.websiteThemePreset);
+  renderWebsiteCoverPresets();
+  const status = document.getElementById('website-content-status');
+  if (status) {
+    status.textContent = `${cover.name} cover and matching colors selected. Save website changes to publish the cover and app theme.`;
+    status.className = 'register-status';
+  }
+  queueWebsitePreviewUpdate();
+}
+
+function syncWebsiteThemePreset(preferredPreset) {
+  const colors = websiteThemeColorsFromForm();
+  const matchingPreset = (name) => websiteThemePresets[name] &&
+    Object.keys(colors).every((key) => websiteThemePresets[name].colors[key] === colors[key]);
+  const presetName = matchingPreset(preferredPreset)
+    ? preferredPreset
+    : Object.entries(websiteThemePresets).find(([, preset]) =>
+      Object.keys(colors).every((key) => preset.colors[key] === colors[key])
+    )?.[0] || 'custom';
+  document.getElementById('cms-theme-preset').value = presetName;
+  document.querySelectorAll('.cms-theme-thumb').forEach((card) => {
+    card.setAttribute('aria-pressed', String(card.dataset.preset === presetName));
+  });
+  return presetName;
+}
+
+function applyWebsiteThemePreset(name) {
+  const presetName = name || document.getElementById('cms-theme-preset').value;
+  const preset = websiteThemePresets[presetName];
   if (!preset) return;
-  Object.entries(preset).forEach(([key, value]) => {
+  Object.entries(preset.colors).forEach(([key, value]) => {
     const control = document.getElementById(`cms-theme-${key.replace('Color', '').replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);
     if (control) control.value = value;
   });
+  document.getElementById('cms-theme-preset').value = presetName;
+  syncWebsiteThemePreset(presetName);
   queueWebsitePreviewUpdate();
 }
 
@@ -1779,11 +2107,18 @@ async function loadWebsiteEditor() {
     websiteContent = data.content;
     websitePosts = data.posts || [];
     websiteMedia = data.media || [];
+    websiteCoverPresets = data.coverPresets || [];
     fillWebsiteContentForm(websiteContent);
+    const selectedCover = websiteCoverPresets.find((cover) => cover.id === cmsHeroImagePreset);
     cmsHeroPreviewUrl = cmsHeroImageId
       ? `/api/website/media/${encodeURIComponent(cmsHeroImageId)}`
-      : null;
-    setCmsImagePreview('cms-hero-preview', 'cms-hero-name', cmsHeroImageId, websiteMedia);
+      : selectedCover && selectedCover.imageUrl;
+    if (cmsHeroImagePreset) {
+      setWebsiteHeroPresetPreview(cmsHeroPreviewUrl, selectedCover ? selectedCover.name : 'Selected seasonal cover');
+    } else {
+      setCmsImagePreview('cms-hero-preview', 'cms-hero-name', cmsHeroImageId, websiteMedia);
+    }
+    renderWebsiteCoverPresets();
     renderWebsitePosts();
     renderWebsiteMedia();
     status.textContent = 'Website content loaded.';
@@ -1858,6 +2193,7 @@ function websiteContentFromForm() {
     contactFormButton: cmsFieldValue('cms-contact-form-button'),
     footerTagline: cmsFieldValue('cms-footer-tagline'),
     heroImageId: cmsHeroImageId,
+    heroImagePreset: cmsHeroImagePreset,
     aboutImageId: cmsAboutImageId,
     theme: {
       backgroundColor: cmsFieldValue('cms-theme-background'),
@@ -1867,6 +2203,7 @@ function websiteContentFromForm() {
       borderColor: cmsFieldValue('cms-theme-border'),
       borderRadius: Number(cmsFieldValue('cms-theme-radius')),
       backgroundImageId: cmsBackgroundImageId,
+      preset: cmsFieldValue('cms-theme-preset') || 'custom',
     },
     sectionOrder: [...cmsSectionOrder],
     links: [...document.querySelectorAll('#cms-custom-links .cms-link-row')].map((row) => ({
@@ -1893,10 +2230,15 @@ async function saveWebsiteContent(event) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Could not save website content');
     websiteContent = data.content;
-    status.textContent = 'Website changes saved and live.';
+    const selectedCover = websiteCoverPresets.find((cover) => cover.id === data.content.heroImagePreset);
+    status.textContent = selectedCover
+      ? `${selectedCover.name} cover and matching app theme saved and live.`
+      : 'Website changes saved and live.';
     status.className = 'register-status ok';
     await loadWebsiteEditor();
-    status.textContent = 'Website changes saved and live.';
+    status.textContent = selectedCover
+      ? `${selectedCover.name} cover and matching app theme saved and live.`
+      : 'Website changes saved and live.';
     status.className = 'register-status ok';
   } catch (error) {
     status.textContent = error.message || 'Could not save website content';
@@ -1950,6 +2292,7 @@ async function uploadWebsitePhoto(event, target) {
     websiteMedia.unshift(result.media);
     if (target === 'hero') {
       cmsHeroImageId = result.media.id;
+      cmsHeroImagePreset = null;
       cmsHeroPreviewUrl = previewUrl;
       setCmsImagePreview('cms-hero-preview', 'cms-hero-name', cmsHeroImageId, websiteMedia);
     } else if (target === 'about') {
@@ -1966,6 +2309,7 @@ async function uploadWebsitePhoto(event, target) {
       setCmsImagePreview('cms-post-preview', 'cms-post-photo-name', cmsPostImageId, websiteMedia);
     }
     renderWebsiteMedia();
+    renderWebsiteCoverPresets();
     status.textContent = 'Photo uploaded. Save the website changes or story to publish it.';
     status.className = 'register-status ok';
     queueWebsitePreviewUpdate();
@@ -1976,10 +2320,7 @@ async function uploadWebsitePhoto(event, target) {
 }
 
 function clearWebsiteHero() {
-  cmsHeroImageId = null;
-  cmsHeroPreviewUrl = null;
-  setCmsImagePreview('cms-hero-preview', 'cms-hero-name', null, websiteMedia);
-  queueWebsitePreviewUpdate();
+  selectWebsiteCoverPreset('classic');
 }
 
 function clearWebsiteAboutPhoto() {

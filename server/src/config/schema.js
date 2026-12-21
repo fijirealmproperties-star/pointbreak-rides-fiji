@@ -12,6 +12,29 @@ function ensureColumn(db, table, column, def) {
   }
 }
 
+function migrateAccountDevices(db) {
+  const primaryKey = db.prepare('PRAGMA table_info(account_devices)').all()
+    .filter((column) => column.pk > 0)
+    .sort((a, b) => a.pk - b.pk)
+    .map((column) => column.name);
+  if (primaryKey.length === 2 && primaryKey[0] === 'user_id' && primaryKey[1] === 'device_id') return;
+
+  db.exec(`
+BEGIN TRANSACTION;
+ALTER TABLE account_devices RENAME TO account_devices_legacy;
+CREATE TABLE account_devices (
+  user_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  bound_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, device_id)
+);
+INSERT OR IGNORE INTO account_devices (user_id, device_id, bound_at)
+SELECT user_id, device_id, bound_at FROM account_devices_legacy;
+DROP TABLE account_devices_legacy;
+COMMIT;
+`);
+}
+
 function initSchema(db) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -86,6 +109,46 @@ CREATE TABLE IF NOT EXISTS rides (
   rating INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS emergency_alerts (
+  id TEXT PRIMARY KEY,
+  ride_id TEXT NOT NULL UNIQUE,
+  driver_id TEXT NOT NULL,
+  driver_name TEXT NOT NULL,
+  driver_phone TEXT NOT NULL,
+  vehicle_model TEXT,
+  license_plate TEXT,
+  rider_id TEXT NOT NULL,
+  rider_name TEXT NOT NULL,
+  rider_phone TEXT NOT NULL,
+  pickup_place TEXT NOT NULL,
+  dropoff_place TEXT NOT NULL,
+  ride_status TEXT NOT NULL,
+  driver_lat REAL,
+  driver_lng REAL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_emergency_alerts_created_at ON emergency_alerts(created_at);
+
+CREATE TABLE IF NOT EXISTS driver_sos_alerts (
+  id TEXT PRIMARY KEY,
+  driver_id TEXT NOT NULL,
+  driver_name TEXT NOT NULL,
+  driver_phone TEXT NOT NULL,
+  vehicle_model TEXT,
+  license_plate TEXT,
+  ride_id TEXT,
+  rider_id TEXT,
+  rider_name TEXT,
+  rider_phone TEXT,
+  pickup_place TEXT,
+  dropoff_place TEXT,
+  ride_status TEXT,
+  driver_lat REAL,
+  driver_lng REAL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_driver_sos_alerts_created_at ON driver_sos_alerts(created_at);
+
 CREATE TABLE IF NOT EXISTS guest_bookings (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -107,9 +170,16 @@ CREATE TABLE IF NOT EXISTS website_settings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS website_admins (
   id TEXT PRIMARY KEY,
-  email TEXT NOT NULL UNIQUE,
+  username TEXT NOT NULL UNIQUE,
+  email TEXT UNIQUE,
   password_hash TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -138,6 +208,25 @@ CREATE TABLE IF NOT EXISTS website_posts (
 );
 `);
 
+  if (!hasColumn(db, 'website_admins', 'username')) {
+  db.exec(`
+BEGIN TRANSACTION;
+ALTER TABLE website_admins RENAME TO website_admins_legacy;
+CREATE TABLE website_admins (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE,
+  email TEXT UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+INSERT INTO website_admins (id, username, email, password_hash, created_at)
+SELECT id, LOWER(email), email, password_hash, created_at
+FROM website_admins_legacy;
+DROP TABLE website_admins_legacy;
+COMMIT;
+`);
+  }
+
   // --- Taxi meter + rider verification (added after the initial schema) ---
   ensureColumn(db, 'rides', 'pickup_code', 'TEXT');
   ensureColumn(db, 'drivers', 'vehicle_icon', "TEXT DEFAULT '🚗'");
@@ -159,6 +248,9 @@ CREATE TABLE IF NOT EXISTS website_posts (
   ensureColumn(db, 'users', 'email_verified', 'INTEGER DEFAULT 0');
   ensureColumn(db, 'users', 'suspended_reason', 'TEXT');
   ensureColumn(db, 'users', 'suspended_at', 'TEXT');
+  ensureColumn(db, 'users', 'auth_version', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'emergency_alerts', 'cleared_at', 'TEXT');
+  ensureColumn(db, 'driver_sos_alerts', 'cleared_at', 'TEXT');
   ensureColumn(db, 'roadside_trips', 'status', "TEXT DEFAULT 'finished'");
   ensureColumn(db, 'roadside_trips', 'ended_at', 'TEXT');
   ensureColumn(db, 'roadside_trips', 'receipt_email', 'TEXT');
@@ -175,7 +267,14 @@ CREATE TABLE IF NOT EXISTS user_documents (
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_user_documents_user ON user_documents(user_id);
+CREATE TABLE IF NOT EXISTS account_devices (
+  user_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  bound_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, device_id)
+);
 `);
+  migrateAccountDevices(db);
 }
 
 module.exports = { initSchema };

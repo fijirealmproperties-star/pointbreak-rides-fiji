@@ -5,13 +5,37 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { onlineRiders } = require('../presence');
 const { sendPush } = require('../push');
 const { normEmail, validEmail, mailConfigured } = require('../verify');
+const { APP_THEMES, getActiveAppThemeId } = require('../app-themes');
 
 const VEHICLE_ICONS = ['🚗', '🚕', '🚙', '🛻', '🚐', '🚌', '🚘'];
 
-module.exports = (db, matchingEngine) => {
+module.exports = (db, matchingEngine, io) => {
   const router = express.Router();
 
   router.use(requireAuth, requireRole('admin'));
+
+  router.get('/app-theme', (req, res) => {
+    res.json({
+      activeTheme: getActiveAppThemeId(db),
+      themes: Object.values(APP_THEMES),
+    });
+  });
+
+  router.put('/app-theme', (req, res) => {
+    const themeId = req.body && req.body.themeId;
+    if (typeof themeId !== 'string' || !Object.prototype.hasOwnProperty.call(APP_THEMES, themeId)) {
+      return res.status(400).json({ error: 'Choose a valid app theme' });
+    }
+
+    db.prepare(`
+      INSERT INTO app_settings (key, value, updated_at)
+      VALUES ('theme', ?, datetime('now'))
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')
+    `).run(themeId);
+
+    if (io) io.emit('app-theme-updated', { themeId });
+    res.json({ activeTheme: themeId });
+  });
 
   // Read-only AI assistant: answers admin questions from a live data snapshot.
   router.post('/ai', async (req, res) => {
@@ -50,7 +74,7 @@ module.exports = (db, matchingEngine) => {
       {
         role: 'system',
         content:
-          'You are the admin assistant for Pointbreak Fiji Rides, a Fiji taxi and ride app. Answer the admin\'s questions using only the JSON data snapshot below. Be short and clear, use FJ$ for money, and say so if the snapshot cannot answer. You are read-only: you cannot change data or send messages; if asked, explain which admin tab to use. Times are UTC; Fiji is UTC+12.\nDATA:\n' +
+          'You are the admin assistant for Vitify Rides, a Fiji taxi and ride app. Answer the admin\'s questions using only the JSON data snapshot below. Be short and clear, use FJ$ for money, and say so if the snapshot cannot answer. You are read-only: you cannot change data or send messages; if asked, explain which admin tab to use. Times are UTC; Fiji is UTC+12.\nDATA:\n' +
           JSON.stringify(snapshot),
       },
       ...history
@@ -128,6 +152,40 @@ module.exports = (db, matchingEngine) => {
       ORDER BY r.requested_at DESC
     `).all();
     res.json({ rides });
+  });
+
+  router.get('/emergency-alerts', (req, res) => {
+    try {
+      const alerts = db.prepare(`
+        SELECT * FROM (
+          SELECT id, 'emergency' AS alert_type, ride_id, driver_id, driver_name, driver_phone,
+                 vehicle_model, license_plate, rider_id, rider_name, rider_phone, pickup_place,
+                 dropoff_place, ride_status, driver_lat, driver_lng, created_at
+          FROM emergency_alerts WHERE cleared_at IS NULL
+          UNION ALL
+          SELECT id, 'sos' AS alert_type, ride_id, driver_id, driver_name, driver_phone,
+                 vehicle_model, license_plate, rider_id, rider_name, rider_phone, pickup_place,
+                 dropoff_place, ride_status, driver_lat, driver_lng, created_at
+          FROM driver_sos_alerts WHERE cleared_at IS NULL
+        )
+        ORDER BY created_at DESC LIMIT 50
+      `).all();
+      res.json({ alerts });
+    } catch (error) {
+      console.error('[admin] emergency alerts could not be loaded:', error.message);
+      res.status(500).json({ error: 'Could not load emergency alerts' });
+    }
+  });
+
+  router.post('/emergency-alerts/clear', (req, res) => {
+    try {
+      const emergencies = db.prepare("UPDATE emergency_alerts SET cleared_at=datetime('now') WHERE cleared_at IS NULL").run();
+      const sos = db.prepare("UPDATE driver_sos_alerts SET cleared_at=datetime('now') WHERE cleared_at IS NULL").run();
+      res.json({ ok: true, cleared: (emergencies.changes || 0) + (sos.changes || 0) });
+    } catch (error) {
+      console.error('[admin] emergency alerts could not be cleared:', error.message);
+      res.status(500).json({ error: 'Could not clear emergency alerts' });
+    }
   });
 
   router.get('/guest-bookings', (req, res) => {
@@ -267,6 +325,37 @@ module.exports = (db, matchingEngine) => {
     db.prepare('INSERT INTO notices (id, title, body, audience) VALUES (?, ?, ?, ?)').run(id, title, body, 'user:' + user.id);
     const pushed = await sendPush(db, user.id, { title: `💬 ${title}`, body, tag: `notice-${id}` }).catch(() => 0);
     res.json({ ok: true, id, pushed: pushed > 0 });
+  });
+
+  router.post('/users/:id/reset-device', (req, res) => {
+    const user = db.prepare('SELECT id, role FROM users WHERE id=?').get(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.role === 'admin') return res.status(400).json({ error: 'Admin device access cannot be reset here' });
+
+    const driver = db.prepare('SELECT id FROM drivers WHERE user_id=?').get(user.id);
+    const activeRide = db.prepare(
+      "SELECT id FROM rides WHERE (rider_id=? OR driver_id=?) AND status IN ('requested','accepted','arrived','picking_up','in_progress') LIMIT 1"
+    ).get(user.id, driver ? driver.id : '');
+    if (activeRide) {
+      return res.status(409).json({ error: 'Device access cannot be reset while this user has an active ride' });
+    }
+
+    const registeredDevices = db.prepare('SELECT COUNT(*) AS count FROM account_devices WHERE user_id=?').get(user.id).count;
+    try {
+      db.exec('BEGIN TRANSACTION');
+      db.prepare('UPDATE users SET auth_version=COALESCE(auth_version,0)+1 WHERE id=?').run(user.id);
+      db.prepare('DELETE FROM account_devices WHERE user_id=?').run(user.id);
+      db.exec('COMMIT');
+      res.json({ ok: true, devicesReset: registeredDevices });
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Failed to roll back user device reset:', rollbackError);
+      }
+      console.error('Failed to reset user device access:', error);
+      res.status(500).json({ error: 'Could not reset device access' });
+    }
   });
 
   // Passwords are hashed and cannot be read; set a temporary one to help a locked-out user.

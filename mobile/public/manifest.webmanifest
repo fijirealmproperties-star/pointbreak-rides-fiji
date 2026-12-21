@@ -1,7 +1,7 @@
 {
-  "name": "Pointbreak Fiji Rides",
-  "short_name": "Pointbreak",
-  "description": "Book a ride or drive with Pointbreak Fiji Rides, Fiji's passenger and driver app.",
+  "name": "Vitify Rides",
+  "short_name": "Vitify Rides",
+  "description": "Book a ride or drive with Vitify Rides, Fiji's passenger and driver app.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

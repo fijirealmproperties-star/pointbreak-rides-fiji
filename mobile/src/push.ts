@@ -29,10 +29,10 @@ export async function enablePush(): Promise<{ ok: boolean; reason?: string }> {
   try {
     step = "permission";
     if (Notification.permission === "denied") {
-      return { ok: false, reason: "Notifications are blocked for this website. Open your browser's site settings for Pointbreak and allow notifications, then try again." };
+      return { ok: false, reason: "Notifications are blocked for this website. Open your browser's site settings for Vitify Rides and allow notifications, then try again." };
     }
     const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-    if (perm !== "granted") return { ok: false, reason: "Notifications were not allowed. Check your browser's site settings for Pointbreak, then try again." };
+    if (perm !== "granted") return { ok: false, reason: "Notifications were not allowed. Check your browser's site settings for Vitify Rides, then try again." };
     step = "service worker";
     const reg: ServiceWorkerRegistration = await Promise.race([
       navigator.serviceWorker.ready,
@@ -68,6 +68,10 @@ export async function sendTestPush(): Promise<number> {
 
 let audioCtx: any = null;
 let alertTimer: ReturnType<typeof setInterval> | null = null;
+let arrivalAlertTimer: ReturnType<typeof setInterval> | null = null;
+let nativeArrivalPlayer: import("expo-audio").AudioPlayer | null = null;
+let arrivalAlertStarting = false;
+let arrivalAlertGeneration = 0;
 
 function beep() {
   try {
@@ -90,6 +94,46 @@ function beep() {
     });
     if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
   } catch {}
+}
+
+export function startArrivalAlert() {
+  if (isWeb) {
+    if (arrivalAlertTimer) return;
+    beep();
+    arrivalAlertTimer = setInterval(beep, 1500);
+    return;
+  }
+  if (!isNativeApp() || nativeArrivalPlayer || arrivalAlertStarting) return;
+  arrivalAlertStarting = true;
+  const generation = ++arrivalAlertGeneration;
+  void import("expo-audio")
+    .then(async ({ createAudioPlayer, setAudioModeAsync }) => {
+      await setAudioModeAsync({ playsInSilentMode: true });
+      if (generation !== arrivalAlertGeneration) return;
+      const player = createAudioPlayer(require("../assets/arrival-alert.wav"));
+      player.loop = true;
+      player.volume = 0.8;
+      nativeArrivalPlayer = player;
+      player.play();
+    })
+    .catch((error) => {
+      console.error("Could not start the rider arrival alert", error);
+    })
+    .finally(() => {
+      if (generation === arrivalAlertGeneration) arrivalAlertStarting = false;
+    });
+}
+
+export function stopArrivalAlert() {
+  if (arrivalAlertTimer) clearInterval(arrivalAlertTimer);
+  arrivalAlertTimer = null;
+  arrivalAlertGeneration += 1;
+  arrivalAlertStarting = false;
+  if (nativeArrivalPlayer) {
+    nativeArrivalPlayer.pause();
+    nativeArrivalPlayer.remove();
+    nativeArrivalPlayer = null;
+  }
 }
 
 // Repeating chime while a ride offer is on screen.

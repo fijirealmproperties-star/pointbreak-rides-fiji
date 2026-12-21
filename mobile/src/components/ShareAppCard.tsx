@@ -4,7 +4,7 @@ import qrcode from "qrcode-generator";
 import { colors, typography } from "../theme";
 
 export const APP_DOWNLOAD_URL = "https://pointbreakridesfj.site.je/download/";
-const MESSAGE = "Get Pointbreak Fiji Rides - book a ride or drive in Fiji:";
+const MESSAGE = "Get Vitify Rides - book a ride or drive in Fiji:";
 const QR_SIZE = 200;
 
 function QrCode({ value }: { value: string }) {
@@ -48,7 +48,7 @@ export default function ShareAppCard() {
     try {
       const nav: any = typeof navigator !== "undefined" ? navigator : null;
       if (Platform.OS === "web" && nav?.share) {
-        await nav.share({ title: "Pointbreak Fiji Rides", text: MESSAGE, url: APP_DOWNLOAD_URL });
+        await nav.share({ title: "Vitify Rides", text: MESSAGE, url: APP_DOWNLOAD_URL });
         return;
       }
       if (Platform.OS !== "web") {
@@ -63,7 +63,7 @@ export default function ShareAppCard() {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>Share Pointbreak</Text>
+      <Text style={styles.title}>Share Vitify Rides</Text>
       <Text style={styles.sub}>Scan this code with a phone camera to download the app.</Text>
       <View style={styles.qrWrap}>
         <QrCode value={APP_DOWNLOAD_URL} />

@@ -1,13 +1,15 @@
 import { nativePlugin } from "./nativeBridge";
 
-// Native (Android) GPS through a foreground service. It reads the phone's GNSS chip
-// directly, needs no mobile data, and keeps running with the screen off.
+// Android uses a foreground service; iOS uses native background location updates.
+// Both read the phone's GNSS chip directly and need no mobile data.
 export type NativeFix = {
   latitude: number;
   longitude: number;
   accuracy: number;
   speed: number | null;
   time: number | null;
+  heading?: number | null;
+  bearing?: number | null;
 };
 
 export function nativeGpsAvailable(): boolean {
@@ -34,8 +36,8 @@ async function ensureWatcher(): Promise<void> {
   starting = p
     .addWatcher(
       {
-        backgroundTitle: "Pointbreak is using your location",
-        backgroundMessage: "Keeping your position accurate",
+        backgroundTitle: "Vitify Rides is using your location",
+        backgroundMessage: "Keeping your active trip's meter accurate. Keep location turned on.",
         requestPermissions: true,
         stale: false,
         distanceFilter: 0,

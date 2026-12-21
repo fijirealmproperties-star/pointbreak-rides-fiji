@@ -55,105 +55,69 @@ export function skipFrequentStationaryUpdate(
 function browserLocationError(error: GeolocationPositionError): Error {
   if (error.code === error.PERMISSION_DENIED) {
     return new Error(
-      "Location permission is off. In iPhone Settings, allow Location Services for Safari or the Pointbreak Home Screen app, then allow location for this site."
+      "Location permission is off. Allow location access for Vitify Rides in your device settings, then try again."
     );
   }
   if (error.code === error.POSITION_UNAVAILABLE) {
-    return new Error(
-      "iPhone could not determine your location. Turn on Location Services and Precise Location, then try outdoors."
-    );
+    return new Error("Your device could not determine your location. Turn on Location Services and try outdoors.");
   }
-  return new Error("GPS took too long to respond. Keep Pointbreak open, check Location Services, and try again.");
+  return new Error("GPS took too long to respond. Keep Vitify Rides open, check Location Services, and try again.");
 }
 
 function hasBrowserGeolocation(): boolean {
   return typeof navigator !== "undefined" && !!navigator.geolocation;
 }
 
-export function watchCurrentLocation(
-  emitPosition: (position: CurrentLocation) => void,
-  onError?: (error: Error) => void,
-  maximumAccuracy = 250,
-  emitStationary = false
+function startBrowserWatch(
+  onPosition: (position: CurrentLocation) => void,
+  onError: ((error: Error) => void) | undefined,
+  maximumAccuracy: number
 ): () => void {
-  // Smooth the marker: follow every fix, but blend it with the last one so it
-  // glides instead of freezing and jumping, and drop impossible teleports.
-  let last: CurrentLocation | null = null;
-  let lastAt = 0;
-  let bad = 0;
-  const onPosition = (p: CurrentLocation) => {
-    const now = Date.now();
-    if (last) {
-      const moved = haversine(last.lat, last.lng, p.lat, p.lng) * 1000;
-      const dt = Math.max(0.5, (now - lastAt) / 1000);
-      if (moved / dt > 70 && bad < 3) { bad++; return; }
-      bad = 0;
-      const still = p.speed != null && p.speed < 0.8;
-      if (still && moved < Math.max(p.accuracy, 6)) {
-        if (emitStationary) emitPosition({ ...last, accuracy: p.accuracy, speed: p.speed });
-        return;
-      }
-      const a = still ? 0.25 : Math.min(1, Math.max(0.55, 20 / Math.max(p.accuracy, 5)));
-      p = { ...p, lat: last.lat + (p.lat - last.lat) * a, lng: last.lng + (p.lng - last.lng) * a };
+  let active = true;
+  let lastFixAt = Date.now();
+  const onOk = (position: GeolocationPosition) => {
+    if (!active) return;
+    lastFixAt = Date.now();
+    const { latitude, longitude, accuracy, speed } = position.coords;
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180 ||
+      !Number.isFinite(accuracy) ||
+      accuracy <= 0
+    ) return;
+    if (accuracy > maximumAccuracy) {
+      onError?.(new Error(`GPS accuracy is about ${Math.round(accuracy)} m. Move outdoors for a better signal.`));
+      return;
     }
-    last = p;
-    lastAt = now;
-    emitPosition(p);
+    onPosition({ lat: latitude, lng: longitude, accuracy, speed: Number.isFinite(speed as number) ? speed : null });
   };
-  if (nativeGpsAvailable()) {
-    let active = true;
-    let stop: (() => void) | null = null;
-    startNativeWatch(
-      (f) => {
-        if (!active || !(f.accuracy > 0) || f.accuracy > maximumAccuracy) return;
-        onPosition({ lat: f.latitude, lng: f.longitude, accuracy: f.accuracy, speed: f.speed });
-      },
-      () => {}
-    ).then((s) => { if (active) stop = s; else s(); }).catch(() => {});
-    return () => { active = false; stop?.(); };
-  }
-  if (hasBrowserGeolocation()) {
-    let active = true;
-    let lastFixAt = Date.now();
-    const onOk = (position: GeolocationPosition) => {
-        if (!active) return;
-        lastFixAt = Date.now();
-        const { latitude, longitude, accuracy, speed } = position.coords;
-        if (
-          !Number.isFinite(latitude) ||
-          !Number.isFinite(longitude) ||
-          latitude < -90 ||
-          latitude > 90 ||
-          longitude < -180 ||
-          longitude > 180 ||
-          !Number.isFinite(accuracy) ||
-          accuracy <= 0
-        ) return;
-        if (accuracy > maximumAccuracy) {
-          onError?.(new Error(`GPS accuracy is about ${Math.round(accuracy)} m. Move outdoors for a better signal.`));
-          return;
-        }
-        onPosition({ lat: latitude, lng: longitude, accuracy, speed: Number.isFinite(speed as number) ? speed : null });
-    };
-    const onErr = (error: GeolocationPositionError) => {
-      if (active) onError?.(browserLocationError(error));
-    };
-    const opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 };
-    let watchId = navigator.geolocation.watchPosition(onOk, onErr, opts);
-    // Browsers can stall the GPS in weak areas; restart the watch if it goes quiet.
-    const watchdog = setInterval(() => {
-      if (!active || Date.now() - lastFixAt < 12000) return;
-      navigator.geolocation.clearWatch(watchId);
-      watchId = navigator.geolocation.watchPosition(onOk, onErr, opts);
-      lastFixAt = Date.now();
-    }, 6000);
-    return () => {
-      active = false;
-      clearInterval(watchdog);
-      navigator.geolocation.clearWatch(watchId);
-    };
-  }
+  const onErr = (error: GeolocationPositionError) => {
+    if (active) onError?.(browserLocationError(error));
+  };
+  const opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 };
+  let watchId = navigator.geolocation.watchPosition(onOk, onErr, opts);
+  const watchdog = setInterval(() => {
+    if (!active || Date.now() - lastFixAt < 12000) return;
+    navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition(onOk, onErr, opts);
+    lastFixAt = Date.now();
+  }, 6000);
+  return () => {
+    active = false;
+    clearInterval(watchdog);
+    navigator.geolocation.clearWatch(watchId);
+  };
+}
 
+function startExpoWatch(
+  onPosition: (position: CurrentLocation) => void,
+  onError: ((error: Error) => void) | undefined,
+  maximumAccuracy: number
+): () => void {
   let active = true;
   let subscription: Location.LocationSubscription | null = null;
   void (async () => {
@@ -197,11 +161,78 @@ export function watchCurrentLocation(
       if (active) onError?.(new Error("Could not start GPS tracking. Check your device location settings."));
     }
   })();
-
   return () => {
     active = false;
     subscription?.remove();
   };
+}
+
+export function watchCurrentLocation(
+  emitPosition: (position: CurrentLocation) => void,
+  onError?: (error: Error) => void,
+  maximumAccuracy = 250,
+  emitStationary = false
+): () => void {
+  // Smooth the marker: follow every fix, but blend it with the last one so it
+  // glides instead of freezing and jumping, and drop impossible teleports.
+  let last: CurrentLocation | null = null;
+  let lastAt = 0;
+  let bad = 0;
+  const onPosition = (p: CurrentLocation) => {
+    const now = Date.now();
+    if (last) {
+      const moved = haversine(last.lat, last.lng, p.lat, p.lng) * 1000;
+      const dt = Math.max(0.5, (now - lastAt) / 1000);
+      if (moved / dt > 70 && bad < 3) { bad++; return; }
+      bad = 0;
+      const still = p.speed != null && p.speed < 0.8;
+      if (still && moved < Math.max(p.accuracy, 6)) {
+        if (emitStationary) emitPosition({ ...last, accuracy: p.accuracy, speed: p.speed });
+        return;
+      }
+      const a = still ? 0.25 : Math.min(1, Math.max(0.55, 20 / Math.max(p.accuracy, 5)));
+      p = { ...p, lat: last.lat + (p.lat - last.lat) * a, lng: last.lng + (p.lng - last.lng) * a };
+    }
+    last = p;
+    lastAt = now;
+    emitPosition(p);
+  };
+  if (nativeGpsAvailable()) {
+    let active = true;
+    let stopNative: (() => void) | null = null;
+    let stopFallback: (() => void) | null = null;
+    let fallbackStarted = false;
+    const startFallback = () => {
+      if (!active || fallbackStarted) return;
+      fallbackStarted = true;
+      stopNative?.();
+      stopNative = null;
+      onError?.(new Error("Background GPS stopped. Switching to foreground location; keep Vitify Rides open."));
+      stopFallback = hasBrowserGeolocation()
+        ? startBrowserWatch(onPosition, onError, maximumAccuracy)
+        : startExpoWatch(onPosition, onError, maximumAccuracy);
+    };
+    startNativeWatch(
+      (f) => {
+        if (!active || !(f.accuracy > 0) || f.accuracy > maximumAccuracy) return;
+        onPosition({ lat: f.latitude, lng: f.longitude, accuracy: f.accuracy, speed: f.speed });
+      },
+      startFallback
+    ).then((stop) => {
+      if (active && !fallbackStarted) stopNative = stop;
+      else stop();
+    }).catch(startFallback);
+    return () => {
+      active = false;
+      stopNative?.();
+      stopFallback?.();
+    };
+  }
+  if (hasBrowserGeolocation()) {
+    return startBrowserWatch(onPosition, onError, maximumAccuracy);
+  }
+
+  return startExpoWatch(onPosition, onError, maximumAccuracy);
 }
 
 export function requestCurrentLocation(

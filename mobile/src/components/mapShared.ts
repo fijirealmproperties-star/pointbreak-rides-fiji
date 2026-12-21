@@ -1,4 +1,5 @@
 import { toRad } from "../geo";
+import type { Map as MapLibreMap } from "maplibre-gl";
 
 export interface MapMarker {
   id: string;
@@ -38,14 +39,44 @@ export const MAP_STYLE_URL =
   process.env.EXPO_PUBLIC_MAP_STYLE_URL === undefined
     ? "https://tiles.openfreemap.org/styles/liberty"
     : process.env.EXPO_PUBLIC_MAP_STYLE_URL;
+export const DARK_MAP_STYLE_URL =
+  process.env.EXPO_PUBLIC_MAP_DARK_STYLE_URL || "https://tiles.openfreemap.org/styles/dark";
 export const USE_VECTOR_BASEMAP = !!MAP_STYLE_URL && MAP_STYLE_URL !== "raster";
+export const DARK_ROAD_COLOR = "#258FFF";
+export const DARK_ROAD_CASING = "#123B64";
+
+export function highlightDarkRoads(map: MapLibreMap) {
+  const apply = () => {
+    map.getStyle().layers.forEach((layer) => {
+      if (
+        layer.type !== "line" ||
+        layer["source-layer"] !== "transportation" ||
+        !/^(highway|road)_/.test(layer.id)
+      ) return;
+      map.setPaintProperty(
+        layer.id,
+        "line-color",
+        layer.id.endsWith("_casing") ? DARK_ROAD_CASING : DARK_ROAD_COLOR
+      );
+    });
+  };
+
+  if (map.isStyleLoaded()) apply();
+  else map.once("style.load", apply);
+}
 
 export const TILE_URL_TEMPLATE =
   process.env.EXPO_PUBLIC_TILE_URL_TEMPLATE || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+export const DARK_TILE_URL_TEMPLATE =
+  process.env.EXPO_PUBLIC_DARK_TILE_URL_TEMPLATE ||
+  "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 export const TILE_ATTRIBUTION =
   process.env.EXPO_PUBLIC_TILE_ATTRIBUTION ||
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-export const ROUTE_COLOR = "#4285F4";
+export const DARK_TILE_ATTRIBUTION =
+  process.env.EXPO_PUBLIC_DARK_TILE_ATTRIBUTION ||
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+export const ROUTE_COLOR = "#78B5A7";
 export const ROUTE_CASING = "#FFFFFF";
 export const ROUTE_SHADOW = "rgba(0,0,0,0.25)";
 
@@ -87,7 +118,7 @@ export function escapeHtml(s: unknown): string {
 const EMOJI_STYLE =
   "font-size:28px;line-height:32px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))";
 const LABEL_STYLE =
-  "margin-top:2px;background:#0A1628;color:#F7F9FC;font-size:10px;font-weight:600;padding:2px 6px;border-radius:6px;border:1px solid #2A3B4D;white-space:nowrap";
+  "margin-top:2px;background:#111C2B;color:#FFF9EF;font-size:10px;font-weight:600;padding:2px 6px;border-radius:6px;border:1px solid #40515A;white-space:nowrap";
 
 export const VEHICLE_ICONS = ["🚗", "🚕", "🚙", "🛻", "🚐", "🚌", "🚘"];
 

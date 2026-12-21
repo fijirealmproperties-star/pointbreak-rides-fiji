@@ -3,37 +3,35 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pointbreak Rides Fiji — Admin</title>
+  <title>Vitify Rides — Admin</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=website-builder-4">
+  <link rel="stylesheet" href="styles.css?v=admin-ui-2">
 </head>
 <body>
   <main id="website-admin-auth-screen" class="login-screen" hidden>
     <section class="login-card">
-      <img class="login-logo" src="pointbreak-logo.png" alt="Pointbreak Fiji Rides">
-      <h1>Pointbreak Website</h1>
-      <p class="login-subtitle">Independent website administrator sign in</p>
+      <img class="login-logo" src="pointbreak-logo.png" alt="Vitify Rides">
+      <h1>Vitify Rides Website</h1>
+      <p class="login-subtitle">Sign in to manage the public website</p>
       <form id="website-admin-login" onsubmit="websiteAdminLogin(event)">
-        <label class="cms-field">Website admin email<input id="website-admin-email" class="reg-input" type="email" autocomplete="username" required></label>
+        <label class="cms-field">Username<input id="website-admin-username" class="reg-input" autocomplete="username" required></label>
         <label class="cms-field" style="margin-top:12px">Password<input id="website-admin-password" class="reg-input" type="password" autocomplete="current-password" required></label>
         <button class="reg-btn login-submit" type="submit">Sign in to website editor</button>
       </form>
       <span id="website-admin-login-status" class="register-status" role="status" aria-live="polite"></span>
-      <button type="button" class="reg-btn reg-btn-ghost" onclick="closeWebsiteAdminAuth()">Back to editor preview</button>
-      <form id="website-admin-setup" hidden onsubmit="setupWebsiteAdmin(event)">
-        <h2>Create the separate website admin</h2>
-        <p class="admin-hint">This account is separate from rider, driver and app-admin accounts. The one-time setup key must be configured on the server.</p>
-        <label class="cms-field">One-time setup key<input id="website-admin-setup-key" class="reg-input" type="password" autocomplete="off" required></label>
-        <label class="cms-field">Website admin email<input id="website-admin-setup-email" class="reg-input" type="email" autocomplete="email" required></label>
-        <label class="cms-field">New password (12 characters minimum)<input id="website-admin-setup-password" class="reg-input" type="password" minlength="12" autocomplete="new-password" required></label>
-        <button class="reg-btn login-submit" type="submit">Create website admin</button>
+      <form id="website-admin-signup" hidden onsubmit="signupWebsiteAdmin(event)">
+        <h2>Create your website admin account</h2>
+        <p class="admin-hint">This account is separate from rider, driver and app-admin accounts.</p>
+        <label class="cms-field">Username<input id="website-admin-signup-username" class="reg-input" autocomplete="username" required></label>
+        <label class="cms-field">Password (12 characters minimum)<input id="website-admin-signup-password" class="reg-input" type="password" minlength="12" autocomplete="new-password" required></label>
+        <button class="reg-btn login-submit" type="submit">Create account</button>
       </form>
     </section>
   </main>
   <main id="admin-login-screen" class="login-screen">
     <form id="admin-auth" class="login-card" onsubmit="adminLogin();return false">
-      <img class="login-logo" src="pointbreak-logo.png" alt="Pointbreak surfer riding a car on a wave">
-      <h1>Pointbreak Fiji Rides</h1>
+      <img class="login-logo" src="pointbreak-logo.png" alt="Vitify Rides island ride logo">
+      <h1>Vitify Rides</h1>
       <p class="login-subtitle">Admin sign in</p>
       <input id="adm-phone" class="reg-input" name="username" type="tel" placeholder="Admin phone" aria-label="Admin phone" autocomplete="username" required>
       <input id="adm-password" class="reg-input" name="password" type="password" placeholder="Admin password" aria-label="Admin password" autocomplete="current-password" required>
@@ -45,7 +43,7 @@
   <div id="admin-dashboard" hidden>
   <header>
     <div class="header-left">
-      <h1>Pointbreak Rides Fiji</h1>
+      <h1>Vitify Rides</h1>
       <span class="header-subtitle">Admin Dashboard</span>
     </div>
     <div class="header-right">
@@ -398,16 +396,13 @@
             <p class="admin-hint" id="cms-hero-name"></p>
           </div>
         </div>
+        <p class="admin-hint cms-cover-help">Choose a seasonal cover to preview matching website colors and apply its app theme. Save website changes to publish both.</p>
+        <div id="cms-cover-presets" class="cms-cover-presets" role="group" aria-label="Homepage cover photos"></div>
         <div class="cms-subheading" id="cms-design-section"><h4>Design and layout</h4><span class="admin-hint">Try a Fiji-inspired preset or customize the colors and shape.</span></div>
+        <p class="admin-hint cms-theme-help">Choose a decorated look to preview on the live site. You can still fine-tune its colors below.</p>
+        <div id="cms-theme-thumbnails" class="cms-theme-thumbnails" role="group" aria-label="Website theme thumbnails"></div>
+        <input id="cms-theme-preset" type="hidden" value="custom">
         <div class="cms-fields cms-design-fields">
-          <label class="cms-field">Design suggestion
-            <select id="cms-theme-preset" class="reg-input">
-              <option value="custom">Custom design</option>
-              <option value="lagoon">Lagoon</option>
-              <option value="coral">Coral sunset</option>
-              <option value="earth">Island earth</option>
-            </select>
-          </label>
           <label class="cms-field">Page background<input id="cms-theme-background" class="reg-input cms-color-input" type="color"></label>
           <label class="cms-field">Card / surface color<input id="cms-theme-surface" class="reg-input cms-color-input" type="color"></label>
           <label class="cms-field">Accent color<input id="cms-theme-accent" class="reg-input cms-color-input" type="color"></label>
@@ -493,7 +488,7 @@
       <div id="cms-live-preview-window" class="cms-live-preview-window">
         <iframe
           id="cms-live-preview-frame"
-          title="Live preview of the public Pointbreak website"
+          title="Live preview of the public Vitify Rides website"
           src="/?websiteBuilderPreview=1"
           loading="eager"
         ></iframe>
@@ -501,6 +496,22 @@
     </section>
     </div>
   </section>
+  <section class="register-section emergency-alert-section" data-tab="live" aria-labelledby="emergency-alert-heading">
+    <div class="section-header">
+      <div>
+        <h2 id="emergency-alert-heading">🚨 Emergency alerts</h2>
+        <p class="admin-hint">Private alerts sent by drivers, including both rider and driver contact details.</p>
+        <p class="admin-hint" id="emergency-sound-status" role="status">Enable sound to hear new SOS alerts.</p>
+      </div>
+      <div class="emergency-alert-actions">
+        <button class="emergency-alert-button" id="emergency-sound-enable" type="button" onclick="enableEmergencySound()">Enable SOS sound</button>
+        <button class="emergency-alert-button emergency-alert-clear" id="emergency-alert-clear" type="button" onclick="clearEmergencyAlerts()" disabled>Clear alerts</button>
+        <span class="register-status" id="emergency-alert-count" role="status" aria-live="polite">Loading…</span>
+      </div>
+    </div>
+    <div id="emergency-alert-list" class="emergency-alert-list" aria-live="polite"><p class="empty">Loading emergency alerts…</p></div>
+  </section>
+
   <section class="map-section" data-tab="live">
     <div class="section-header">
       <h2>Live Map</h2>
@@ -535,6 +546,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-  <script src="app.js?v=website-builder-4"></script>
+  <script src="app.js?v=admin-ui-2"></script>
 </body>
 </html>

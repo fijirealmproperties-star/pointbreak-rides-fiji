@@ -1,0 +1,74 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+const ts = require("typescript");
+
+const filename = path.join(__dirname, "../src/components/mapShared.ts");
+const source = fs.readFileSync(filename, "utf8");
+const compiled = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText;
+const loaded = new Module(filename, module);
+loaded.filename = filename;
+loaded.paths = module.paths;
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (parent === loaded && request === "../geo") return { toRad: (degrees) => degrees * Math.PI / 180 };
+  return originalLoad.call(this, request, parent, isMain);
+};
+try {
+  loaded._compile(compiled, filename);
+} finally {
+  Module._load = originalLoad;
+}
+const { DARK_ROAD_CASING, DARK_ROAD_COLOR, highlightDarkRoads } = loaded.exports;
+
+function createMap(isStyleLoaded) {
+  const layers = [
+    { id: "highway_minor", type: "line", "source-layer": "transportation" },
+    { id: "highway_major_casing", type: "line", "source-layer": "transportation" },
+    { id: "railway", type: "line", "source-layer": "transportation" },
+    { id: "waterway", type: "line", "source-layer": "waterway" },
+    { id: "place_label", type: "symbol", "source-layer": "place" },
+  ];
+  const paintChanges = [];
+  let styleListener;
+  return {
+    layers,
+    paintChanges,
+    map: {
+      isStyleLoaded: () => isStyleLoaded,
+      getStyle: () => ({ layers }),
+      once: (event, listener) => {
+        assert.equal(event, "style.load");
+        styleListener = listener;
+      },
+      setPaintProperty: (...args) => paintChanges.push(args),
+    },
+    loadStyle: () => styleListener(),
+  };
+}
+
+test("highlights dark vector road lines while retaining road casing", () => {
+  const fixture = createMap(true);
+  highlightDarkRoads(fixture.map);
+
+  assert.deepEqual(fixture.paintChanges, [
+    ["highway_minor", "line-color", DARK_ROAD_COLOR],
+    ["highway_major_casing", "line-color", DARK_ROAD_CASING],
+  ]);
+});
+
+test("waits for the vector style to load before highlighting roads", () => {
+  const fixture = createMap(false);
+  highlightDarkRoads(fixture.map);
+  assert.equal(fixture.paintChanges.length, 0);
+
+  fixture.loadStyle();
+  assert.deepEqual(fixture.paintChanges, [
+    ["highway_minor", "line-color", DARK_ROAD_COLOR],
+    ["highway_major_casing", "line-color", DARK_ROAD_CASING],
+  ]);
+});

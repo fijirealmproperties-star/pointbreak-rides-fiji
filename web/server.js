@@ -31,4 +31,4 @@ http
       res.end(data);
     });
   })
-  .listen(PORT, () => console.log(`Pointbreak admin dashboard on http://localhost:${PORT}`));
+  .listen(PORT, () => console.log(`Vitify Rides admin dashboard on http://localhost:${PORT}`));

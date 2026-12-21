@@ -39,7 +39,7 @@ async function sendMail(to, subject, text) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
       body: JSON.stringify({
-        from: process.env.MAIL_FROM || 'Pointbreak Rides <onboarding@resend.dev>',
+        from: process.env.MAIL_FROM || 'Vitify Rides <onboarding@resend.dev>',
         to: [to],
         subject,
         text,
@@ -61,10 +61,10 @@ async function issueCode(db, user, email, purpose) {
   db.prepare('INSERT INTO email_codes (id, user_id, email, purpose, code_hash, code_plain, expires_at) VALUES (?,?,?,?,?,?,?)')
     .run(crypto.randomUUID(), user.id, email, purpose, await bcrypt.hash(code, 8),
       mailConfigured() ? null : code, Date.now() + TTL_MIN * 60 * 1000);
-  const subject = purpose === 'reset' ? 'Reset your Pointbreak password' : 'Verify your Pointbreak email';
+  const subject = purpose === 'reset' ? 'Reset your Vitify Rides password' : 'Verify your Vitify Rides email';
   const text = purpose === 'reset'
-    ? `Hi ${user.name},\n\nYour Pointbreak password reset code is ${code}.\nIt expires in ${TTL_MIN} minutes. If you did not ask for this, ignore this email.`
-    : `Hi ${user.name},\n\nYour Pointbreak verification code is ${code}.\nIt expires in ${TTL_MIN} minutes.`;
+    ? `Hi ${user.name},\n\nYour Vitify Rides password reset code is ${code}.\nIt expires in ${TTL_MIN} minutes. If you did not ask for this, ignore this email.`
+    : `Hi ${user.name},\n\nYour Vitify Rides verification code is ${code}.\nIt expires in ${TTL_MIN} minutes.`;
   const emailed = await sendMail(email, subject, text);
   return { emailed };
 }

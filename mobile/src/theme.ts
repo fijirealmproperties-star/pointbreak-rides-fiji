@@ -1,19 +1,55 @@
-export const colors = {
-  ocean: "#0066CC",
-  sky: "#33AADD",
-  sand: "#F5E6C8",
-  sunset: "#FF6B35",
-  coral: "#FF4444",
-  foam: "#FFFFFF",
-  deep: "#0A1628",
-  muted: "#8899AA",
-  green: "#22CC66",
-  amber: "#FFAA00",
-  card: "#1A2B3D",
-  border: "#2A3B4D",
-  text: "#FFFFFF",
-  textMuted: "#8899AA",
+const DEFAULT_COLORS = {
+  ocean: "#2E7D73",
+  sky: "#78B5A7",
+  sand: "#F2E6D2",
+  sunset: "#B98B4B",
+  coral: "#C9695B",
+  foam: "#FFF9EF",
+  deep: "#111C2B",
+  muted: "#AAA296",
+  green: "#56A57B",
+  amber: "#C69B52",
+  card: "#1B2938",
+  border: "#40515A",
+  text: "#FFF9EF",
+  textMuted: "#B5AC9D",
 };
+
+const LIGHT_COLORS: typeof DEFAULT_COLORS = {
+  ocean: "#21685F",
+  sky: "#3D8277",
+  sand: "#55635E",
+  sunset: "#9B6C2B",
+  coral: "#B34E43",
+  foam: "#FCFAF5",
+  deep: "#F2F4EF",
+  muted: "#77766F",
+  green: "#347A50",
+  amber: "#93651F",
+  card: "#FFFFFF",
+  border: "#D8DED8",
+  text: "#1C2A26",
+  textMuted: "#5B6963",
+};
+
+export type AppearanceMode = "light" | "dark";
+
+const cssColor = (name: keyof typeof DEFAULT_COLORS) =>
+  `var(--vitify-${name}, ${DEFAULT_COLORS[name]})`;
+
+export const colors = Object.fromEntries(
+  Object.keys(DEFAULT_COLORS).map((name) => [name, cssColor(name as keyof typeof DEFAULT_COLORS)])
+) as Record<keyof typeof DEFAULT_COLORS, string>;
+
+export function applyAppearance(mode: AppearanceMode) {
+  if (typeof document === "undefined") return;
+  const palette = mode === "light" ? LIGHT_COLORS : DEFAULT_COLORS;
+  Object.entries(palette).forEach(([name, value]) => {
+    document.documentElement.style.setProperty(`--vitify-${name}`, value);
+  });
+  document.documentElement.dataset.appearance = mode;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette.deep);
+}
 
 export const typography = {
   title: 26,

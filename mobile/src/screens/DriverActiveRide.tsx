@@ -2,20 +2,23 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   View,
   Text,
+  ScrollView,
   TextInput,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
   Animated,
+  PanResponder,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtKm, fmtDuration } from "../theme";
+import { colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate } from "../theme";
 import { api, getToken, Ride, parsePath } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { isDriverApp } from "../appMode";
 import { bearing, haversine, skipFrequentStationaryUpdate, watchCurrentLocation } from "../geo";
 import MapView, { MapMarker, MapPoint } from "../components/MapView";
 import TaxiMeter from "../components/TaxiMeter";
+import useRideMeterNotification from "../rideMeterNotification";
 
 type Props = {
   rideId: string;
@@ -25,6 +28,7 @@ type Props = {
 const REROUTE_MOVE_M = 60;
 const REROUTE_MIN_GAP_MS = 6000;
 const OFF_ROUTE_M = 35;
+const METER_SHEET_PEEK_HEIGHT = 64;
 
 // Distance (m) from a point to the nearest segment of the route.
 function distanceToRouteM(path: MapPoint[], lat: number, lng: number): number {
@@ -60,10 +64,47 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   const [codeError, setCodeError] = useState("");
   const [busy, setBusy] = useState(false);
   const [revealing, setRevealing] = useState(false);
+  const [emergencyBusy, setEmergencyBusy] = useState(false);
+  const [emergencySent, setEmergencySent] = useState(false);
+  const [emergencyError, setEmergencyError] = useState("");
+  const meterSheetY = useRef(new Animated.Value(0)).current;
+  const meterSheetHeight = useRef(0);
+  const meterSheetCollapsedRef = useRef(false);
+  const [meterSheetCollapsed, setMeterSheetCollapsed] = useState(false);
   const mountedRef = useRef(true);
   const rerouteRef = useRef<{ lat: number; lng: number; at: number; busy: boolean; status: string } | null>(null);
   const liveRouteRef = useRef<MapPoint[] | null>(null);
   liveRouteRef.current = liveRoute;
+  const slideMeterSheet = (collapsed: boolean) => {
+    meterSheetCollapsedRef.current = collapsed;
+    setMeterSheetCollapsed(collapsed);
+    Animated.timing(meterSheetY, {
+      toValue: collapsed ? Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT) : 0,
+      duration: 220,
+      useNativeDriver: false,
+    }).start();
+  };
+  const meterSheetPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderMove: (_, gesture) => {
+        const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
+        const base = meterSheetCollapsedRef.current ? max : 0;
+        meterSheetY.setValue(Math.min(max, Math.max(0, base + gesture.dy)));
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
+        const collapsed = gesture.dy > max / 3 || gesture.vy > 0.5
+          ? true
+          : gesture.dy < -max / 3 || gesture.vy < -0.5
+            ? false
+            : meterSheetCollapsedRef.current;
+        slideMeterSheet(collapsed);
+      },
+    })
+  ).current;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -81,7 +122,12 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
       const socket = getSocket() || connectSocket(token || "");
       const onStatus = (ev: any) => {
         if (!ev || ev.ride_id !== rideId) return;
-        if (ev.ride && ev.ride.status) setRide(ev.ride);
+        if (ev.ride && ev.ride.status) {
+          setRide(ev.ride);
+          if (ev.ride.status === "in_progress" && ev.ride.path_json) {
+            setLiveRoute(parsePath(ev.ride.path_json));
+          }
+        }
         else if (ev.status) setRide((r) => (r ? { ...r, status: ev.status } : r));
       };
       const onLoc = (ev: any) => {
@@ -96,6 +142,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
           if (typeof ev.meter_distance_km === "number") next.meter_distance_km = ev.meter_distance_km;
           if (typeof ev.meter_fare === "number") next.meter_fare = ev.meter_fare;
           if (typeof ev.meter_wait_min === "number") next.meter_wait_min = ev.meter_wait_min;
+          if (typeof ev.meter_duration_min === "number") next.meter_duration_min = ev.meter_duration_min;
           if (typeof ev.speed_kmh === "number") {
             next.speed_kmh = ev.speed_kmh;
             next.stopped_sec = typeof ev.stopped_sec === "number" ? ev.stopped_sec : 0;
@@ -125,7 +172,19 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   const load = useCallback(async () => {
     try {
       const d = await api<Ride>(`/rides/${rideId}`);
-      setRide(d);
+      setRide((current) => {
+        const meterReadAt = parseServerDate(d.meter_last_at)?.getTime();
+        const receivedAt = d.meter_last_at !== current?.meter_last_at && meterReadAt != null
+          ? meterReadAt
+          : current?.stopped_recv_at ?? d.stopped_recv_at;
+        return current ? {
+          ...current,
+          ...d,
+          speed_kmh: current.speed_kmh ?? d.speed_kmh,
+          stopped_sec: current.stopped_sec ?? d.stopped_sec,
+          stopped_recv_at: receivedAt,
+        } : { ...d, stopped_recv_at: meterReadAt ?? d.stopped_recv_at };
+      });
       setError("");
     } catch (e: any) {
       setError(e.message || "Could not load ride.");
@@ -138,7 +197,46 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    setEmergencyBusy(false);
+    setEmergencySent(false);
+    setEmergencyError("");
+  }, [rideId]);
+
   const status = ride?.status || "accepted";
+
+  useRideMeterNotification(ride, "driver");
+
+  useEffect(() => {
+    if (status !== "in_progress") return;
+    const timer = setInterval(() => {
+      void load();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [status, load]);
+
+  useEffect(() => {
+    if (status === "in_progress") return;
+    meterSheetCollapsedRef.current = false;
+    setMeterSheetCollapsed(false);
+    meterSheetY.setValue(0);
+  }, [status, meterSheetY]);
+
+  function onMeterSheetLayout(height: number) {
+    meterSheetHeight.current = height;
+    if (meterSheetCollapsedRef.current) {
+      meterSheetY.setValue(Math.max(0, height - METER_SHEET_PEEK_HEIGHT));
+    }
+  }
+
+  useEffect(() => {
+    if (status !== "completed" || ride?.rating != null) return;
+    const timer = setInterval(() => {
+      void load();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [status, ride?.rating, load]);
+
   const path = useMemo(() => parsePath(ride?.path_json), [ride?.path_json]);
   const pLat = ride?.pickup_lat;
   const pLng = ride?.pickup_lng;
@@ -224,16 +322,47 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
         if (lastSent && movedKm < 0.005 && now - lastSent.at < 5000) return;
         lastSent = { lat: position.lat, lng: position.lng, at: now };
 
-        getSocket()?.emit("driver_location", {
+        const socket = getSocket();
+        if (status !== "in_progress" && socket?.connected) {
+          socket.emit("driver_location", {
+            ride_id: rideId,
+            lat: position.lat,
+            lng: position.lng,
+            accuracy: position.accuracy,
+            speed: position.speed,
+          });
+        }
+        const locationBody: Record<string, unknown> = {
           ride_id: rideId,
           lat: position.lat,
           lng: position.lng,
           accuracy: position.accuracy,
           speed: position.speed,
-        });
-        api("/drivers/location", {
+        };
+        api<{ ride_location_update?: {
+          ride_id: string;
+          meter_distance_km?: number;
+          meter_fare?: number;
+          meter_wait_min?: number;
+          meter_duration_min?: number;
+          speed_kmh?: number;
+          stopped_sec?: number;
+        } }>("/drivers/location", {
           method: "POST",
-          body: { lat: position.lat, lng: position.lng },
+          body: locationBody,
+        }).then((result) => {
+          const reading = result.ride_location_update;
+          if (!reading || reading.ride_id !== rideId) return;
+          setRide((current) => current ? {
+            ...current,
+            meter_distance_km: reading.meter_distance_km,
+            meter_fare: reading.meter_fare,
+            meter_wait_min: reading.meter_wait_min,
+            meter_duration_min: reading.meter_duration_min,
+            speed_kmh: reading.speed_kmh,
+            stopped_sec: reading.stopped_sec,
+            stopped_recv_at: Date.now(),
+          } : current);
         }).catch((e: any) => setLocationError(e.message || "Could not update your location."));
       },
       (e) => setLocationError(e.message),
@@ -272,8 +401,9 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   async function transition(next: string, opts: { code?: string } = {}): Promise<boolean> {
     setBusy(true);
     setCodeError("");
+    let updatedRide: Ride | null = null;
     try {
-      await api(`/rides/${rideId}/status`, {
+      updatedRide = await api<Ride>(`/rides/${rideId}/status`, {
         method: "POST",
         body: { status: next, code: opts.code },
       });
@@ -290,7 +420,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
       else if (next === "in_progress") socket.emit("driver_start_trip", { ride_id: rideId, code: opts.code });
       else if (next === "completed") socket.emit("driver_complete_trip", { ride_id: rideId });
     }
-    setRide((r) => (r ? { ...r, status: next } : r));
+    setRide((r) => (r ? { ...r, ...(updatedRide || {}), status: next } : r));
     setCode("");
     setBusy(false);
     return true;
@@ -307,6 +437,20 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
       setCodeError(e.message || "Could not fetch code");
     } finally {
       setRevealing(false);
+    }
+  }
+
+  async function sendEmergencyAlert() {
+    if (emergencyBusy || emergencySent) return;
+    setEmergencyBusy(true);
+    setEmergencyError("");
+    try {
+      await api(`/rides/${rideId}/emergency`, { method: "POST", body: {} });
+      setEmergencySent(true);
+    } catch (e: any) {
+      setEmergencyError(e.message || "Could not send the emergency alert. Please try again.");
+    } finally {
+      setEmergencyBusy(false);
     }
   }
 
@@ -343,9 +487,14 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }
 
   return (
-    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.screen,
+        status !== "in_progress" && status !== "completed" && { paddingBottom: insets.bottom },
+      ]}
+    >
       <MapView
-        style={{ flex: 1 }}
+        style={status === "in_progress" || status === "completed" ? StyleSheet.absoluteFill : { flex: 1 }}
         center={mapCenter}
         zoom={mapZoom}
         markers={markers}
@@ -360,33 +509,93 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
           {" · "}{fmtKm(ride.distance_km)} trip
         </Text>
       </View>
+      {status === "in_progress" && meterSheetCollapsed ? (
+        <TouchableOpacity
+          style={styles.mapEmergencyBtn}
+          onPress={sendEmergencyAlert}
+          disabled={emergencyBusy || emergencySent}
+          accessibilityRole="button"
+          accessibilityLabel="Send emergency alert to admin"
+        >
+          <Text style={styles.mapEmergencyBtnText}>
+            {emergencySent ? "ALERT SENT" : emergencyBusy ? "SENDING…" : "🚨 SOS"}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
 
-      <View style={styles.card}>
-        {status === "completed" ? (
-          <View style={styles.completeBlock}>
-            <Text style={styles.completeEmoji}>🌊</Text>
-            <Text style={styles.completeTitle}>Trip complete!</Text>
-            <Text style={styles.completeSub}>
-              {ride.pickup_place} → {ride.dropoff_place} · 👥 {ride.passengers || 1}
-            </Text>
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryValue}>{fmtFare(ride.fare)}</Text>
-                <Text style={styles.summaryLabel}>Fare</Text>
-              </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryValue}>{fmtKm(ride.distance_km)}</Text>
-                <Text style={styles.summaryLabel}>Distance</Text>
-              </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryValue}>{fmtDuration(ride.duration_min)}</Text>
-                <Text style={styles.summaryLabel}>Duration</Text>
-              </View>
-            </View>
-            <TouchableOpacity style={[styles.primaryBtn, { marginTop: 16 }]} onPress={onDone}>
-              <Text style={styles.primaryBtnText}>Done — back to work</Text>
+      <Animated.View
+        onLayout={(event) => {
+          if (status === "in_progress") onMeterSheetLayout(event.nativeEvent.layout.height);
+        }}
+        style={[
+          styles.card,
+          status === "completed" && styles.completionCard,
+          status === "completed" && { paddingBottom: insets.bottom + 18 },
+          status === "in_progress" && styles.meterSheet,
+          status === "in_progress" && { paddingBottom: insets.bottom + 18 },
+          status === "in_progress" && { transform: [{ translateY: meterSheetY }] },
+        ]}
+      >
+        {status === "in_progress" ? (
+          <View style={styles.meterSheetGrabHit} {...meterSheetPan.panHandlers}>
+            <TouchableOpacity
+              style={styles.meterSheetGrabButton}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={meterSheetCollapsed ? "Show trip controls and meter" : "Drag down to view the full map"}
+              accessibilityHint="Swipe down to expand the map or swipe up to show trip controls"
+              onPress={() => slideMeterSheet(!meterSheetCollapsedRef.current)}
+            >
+              <View style={styles.meterSheetGrabber} />
+              <Text style={styles.meterSheetHint}>
+                {meterSheetCollapsed ? "Swipe up to view trip controls" : "Swipe down for full map"}
+              </Text>
             </TouchableOpacity>
           </View>
+        ) : null}
+        {status === "completed" ? (
+          <>
+            <ScrollView style={styles.completionDetails} contentContainerStyle={styles.completeBlock}>
+              <Text style={styles.completeEmoji}>🌊</Text>
+              <Text style={styles.completeTitle}>Trip complete!</Text>
+              <Text style={styles.completeSub}>
+                {ride.pickup_place} → {ride.dropoff_place} · 👥 {ride.passengers || 1}
+              </Text>
+              <View style={styles.summaryRow}>
+                <View style={styles.summaryCard}>
+                  <Text style={styles.summaryValue}>{fmtFare(ride.fare)}</Text>
+                  <Text style={styles.summaryLabel}>Fare</Text>
+                </View>
+                <View style={styles.summaryCard}>
+                  <Text style={styles.summaryValue}>{fmtKm(ride.distance_km)}</Text>
+                  <Text style={styles.summaryLabel}>Distance</Text>
+                </View>
+                <View style={styles.summaryCard}>
+                  <Text style={styles.summaryValue}>{fmtDuration(ride.duration_min)}</Text>
+                  <Text style={styles.summaryLabel}>Duration</Text>
+                </View>
+              </View>
+              {ride.rating != null ? (
+                <View style={styles.riderRating}>
+                  <Text style={styles.riderRatingStars}>
+                    {"★".repeat(ride.rating)}{"☆".repeat(5 - ride.rating)}
+                  </Text>
+                  <Text style={styles.riderRatingMessage}>
+                    The rider gave you {ride.rating} {ride.rating === 1 ? "star" : "stars"} — great job!
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.ratingPending}>Rider rating will appear here after they rate.</Text>
+              )}
+            </ScrollView>
+            <TouchableOpacity
+              style={[styles.primaryBtn, styles.completeAction, { marginTop: 16, borderWidth: 1, borderColor: colors.sky }]}
+              onPress={onDone}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.primaryBtnText, { color: "#fff" }]}>Done — back to work</Text>
+            </TouchableOpacity>
+          </>
         ) : status === "requested" ? (
           <View style={styles.completeBlock}>
             <Text style={[styles.completeTitle, { color: colors.amber }]}>Offer expired</Text>
@@ -448,6 +657,22 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
               <Text style={styles.fare}>{fmtFare(ride.fare)}</Text>
             </View>
 
+            {["accepted", "arrived", "in_progress"].includes(status) ? (
+              <View style={styles.emergencyAction}>
+                <TouchableOpacity
+                  style={[styles.emergencyBtn, (emergencyBusy || emergencySent) && styles.btnDisabled]}
+                  onPress={sendEmergencyAlert}
+                  disabled={emergencyBusy || emergencySent}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send emergency alert to admin"
+                >
+                  <Text style={styles.emergencyBtnText}>
+                    {emergencyBusy ? "Sending emergency alert…" : emergencySent ? "Emergency alert sent to admin" : "🚨 EMERGENCY — ALERT ADMIN"}
+                  </Text>
+                </TouchableOpacity>
+                {emergencyError ? <Text style={styles.emergencyError}>{emergencyError}</Text> : null}
+              </View>
+            ) : null}
             {status === "in_progress" ? <TaxiMeter ride={ride} /> : null}
 
             <View style={styles.actions}>
@@ -506,7 +731,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
             </View>
           </>
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -519,12 +744,26 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 12,
     top: 48,
-    backgroundColor: "rgba(10,22,40,0.75)",
+    backgroundColor: "rgba(17,28,43,0.75)",
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   mapAttributionText: { color: colors.textMuted, fontSize: typography.tiny },
+  mapEmergencyBtn: {
+    position: "absolute",
+    top: 88,
+    right: 14,
+    zIndex: 2,
+    elevation: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    backgroundColor: colors.coral,
+  },
+  mapEmergencyBtnText: { color: "#fff", fontSize: typography.tiny, fontWeight: "900", letterSpacing: 0.4 },
   card: {
     backgroundColor: colors.card,
     borderTopLeftRadius: 24,
@@ -533,6 +772,50 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderColor: colors.border,
     padding: 18,
+  },
+  meterSheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 2,
+    elevation: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+  },
+  completionCard: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 2,
+    elevation: 16,
+    maxHeight: "90%",
+  },
+  completionDetails: { flexShrink: 1 },
+  completeAction: { backgroundColor: colors.ocean },
+  meterSheetGrabHit: {
+    alignItems: "center",
+    paddingTop: 2,
+    paddingBottom: 10,
+    marginTop: -4,
+    cursor: "grab" as any,
+  },
+  meterSheetGrabButton: { alignItems: "center", alignSelf: "stretch" },
+  meterSheetGrabber: {
+    width: 42,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.textMuted,
+    opacity: 0.7,
+  },
+  meterSheetHint: {
+    color: colors.textMuted,
+    fontSize: typography.tiny,
+    fontWeight: "700",
+    marginTop: 6,
   },
   modeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   modeTitle: { color: colors.text, fontSize: typography.subtitle, fontWeight: "800", flexShrink: 1 },
@@ -567,6 +850,15 @@ const styles = StyleSheet.create({
   riderSub: { color: colors.textMuted, fontSize: typography.small, marginTop: 2 },
   fare: { color: colors.ocean, fontSize: typography.heading, fontWeight: "800" },
   actions: { gap: 10, marginTop: 14 },
+  emergencyAction: { gap: 6, marginTop: 14 },
+  emergencyBtn: {
+    alignItems: "center",
+    backgroundColor: colors.coral,
+    borderRadius: 14,
+    padding: 14,
+  },
+  emergencyBtnText: { color: "#fff", fontSize: typography.small, fontWeight: "900", letterSpacing: 0.4 },
+  emergencyError: { color: colors.coral, fontSize: typography.small, fontWeight: "700", textAlign: "center" },
   primaryBtn: { borderRadius: 14, padding: 15, alignItems: "center" },
   primaryBtnText: { color: "#fff", fontWeight: "800", fontSize: typography.subtitle },
   btnDisabled: { opacity: 0.45 },
@@ -620,4 +912,15 @@ const styles = StyleSheet.create({
   },
   summaryValue: { color: colors.text, fontSize: typography.subtitle, fontWeight: "800" },
   summaryLabel: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 4, textTransform: "uppercase", letterSpacing: 0.4 },
+  riderRating: {
+    alignSelf: "stretch",
+    alignItems: "center",
+    backgroundColor: colors.deep,
+    borderRadius: 14,
+    marginTop: 14,
+    padding: 12,
+  },
+  riderRatingStars: { color: colors.amber, fontSize: 28, fontWeight: "900", letterSpacing: 3 },
+  riderRatingMessage: { color: colors.green, fontSize: typography.small, fontWeight: "800", marginTop: 4, textAlign: "center" },
+  ratingPending: { color: colors.textMuted, fontSize: typography.tiny, marginTop: 12, textAlign: "center" },
 });

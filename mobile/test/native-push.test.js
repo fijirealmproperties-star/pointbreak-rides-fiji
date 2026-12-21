@@ -20,6 +20,10 @@ function load(name, dependencies) {
   return loaded.exports;
 }
 
+function loadBridge(registerPlugin = () => ({})) {
+  return load("nativeBridge", { "@capacitor/core": { registerPlugin } });
+}
+
 function setup(t, options = {}) {
   const callbacks = {};
   const removed = [];
@@ -42,7 +46,7 @@ function setup(t, options = {}) {
     Plugins: options.available === false ? {} : { PushNotifications: plugin },
   };
   t.after(() => { globalThis.Capacitor = original; });
-  const native = load("nativePush", { "./nativeBridge": load("nativeBridge", {}), "./api": { api: async (url, opts) => {
+  const native = load("nativePush", { "./nativeBridge": loadBridge(), "./api": { api: async (url, opts) => {
     calls.push({ url, opts });
     if (options.serverError) throw new Error("Server unavailable");
   } } });
@@ -62,13 +66,27 @@ test("injected native bridge exposes only available plugins on native platforms"
   t.after(() => { globalThis.Capacitor = original; });
   const local = { checkPermissions() {} };
   const gps = { addWatcher() {} };
-  const bridge = load("nativeBridge", {});
+  const bridge = loadBridge();
   globalThis.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: local, BackgroundGeolocation: gps } };
   assert.equal(bridge.nativePlugin("LocalNotifications"), local);
   assert.equal(bridge.nativePlugin("BackgroundGeolocation"), gps);
   assert.equal(bridge.nativePlugin("PushNotifications"), null);
   globalThis.Capacitor.isNativePlatform = () => false;
   assert.equal(bridge.nativePlugin("LocalNotifications"), null);
+});
+
+test("custom Android ride meter plugin uses Capacitor's registered JavaScript proxy", (t) => {
+  const original = globalThis.Capacitor;
+  const proxy = { updateRideMeter() {}, clearRideMeter() {} };
+  t.after(() => { globalThis.Capacitor = original; });
+  globalThis.Capacitor = { isNativePlatform: () => true, getPlatform: () => "android", Plugins: {} };
+  const bridge = loadBridge((name) => {
+    assert.equal(name, "RideMeter");
+    return proxy;
+  });
+  assert.equal(bridge.nativePlugin("RideMeter"), proxy);
+  globalThis.Capacitor.getPlatform = () => "ios";
+  assert.equal(bridge.nativePlugin("RideMeter"), null);
 });
 
 test("background GPS uses and releases the injected native watcher", async (t) => {
@@ -83,12 +101,14 @@ test("background GPS uses and releases the injected native watcher", async (t) =
       removeWatcher: async ({ id }) => { removed = id; },
     } },
   };
-  const gps = load("nativeGps", { "./nativeBridge": load("nativeBridge", {}) });
+  const gps = load("nativeGps", { "./nativeBridge": loadBridge() });
   assert.equal(gps.nativeGpsAvailable(), true);
   let fix;
   const stop = await gps.startNativeWatch(value => { fix = value; }, () => {});
-  callback({ latitude: -17, longitude: 177 }, null);
+  callback({ latitude: -17, longitude: 177, heading: 90, bearing: 90 }, null);
   assert.equal(fix.latitude, -17);
+  assert.equal(fix.heading, 90);
+  assert.equal(fix.bearing, 90);
   stop();
   await Promise.resolve();
   assert.equal(removed, "watch-1");

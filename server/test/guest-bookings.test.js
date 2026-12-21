@@ -37,6 +37,7 @@ test('guest transport requests are saved for admin review', async (t) => {
   };
   initSchema(db);
   const app = express();
+  app.locals.db = db;
   app.use(express.json());
   app.use('/api/guest-bookings', require('../src/routes/guest-bookings')(db));
   app.use('/api/admin', require('../src/routes/admin')(db, {}));
