@@ -3,7 +3,7 @@ import { Alert, AppState, Platform, StyleSheet, Text, TextInput, TouchableOpacit
 import { api } from "../api";
 import { startMeterGps } from "../meterGps";
 import { setMeterActive } from "../meterActivity";
-import { distanceWithForwardOffset } from "../meterPosition";
+import { distanceWithForwardOffset, estimateMissedDistance } from "../meterPosition";
 import { chargeableWaitingSeconds, isMeterGpsFresh } from "../meterTiming";
 import { colors, typography } from "../theme";
 
@@ -86,6 +86,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
   const tariffRef = useRef("SURFS_UP_day");
   const lastFixAt = useRef(0);
   const gpsReadyAt = useRef(0);
+  const gpsInterrupted = useRef(false);
   const saveTick = useRef(0);
 
   const fareNow = () => baseRef.current + (distRef.current / 100) * DISTANCE_RATE + (waitRef.current / 60) * WAITING_RATE;
@@ -202,20 +203,39 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     const stamp = loc.time && Math.abs(now - loc.time) < 60000 ? loc.time : now;
     if (now - stamp > 10000) return;
     if (acc == null || acc <= 0 || acc > MAX_ACCURACY_M) {
+      if (last.current) gpsInterrupted.current = true;
       lastFixAt.current = 0;
       speedRef.current = 0;
       setGpsWarning("GPS accuracy is too weak. Distance and waiting charges are paused until it improves.");
       return;
     }
     setGpsWarning(null);
+    const wasInterrupted = gpsInterrupted.current ||
+      (lastFixAt.current > 0 && !isMeterGpsFresh(lastFixAt.current, now));
     if (!isMeterGpsFresh(lastFixAt.current, now)) gpsReadyAt.current = now;
     lastFixAt.current = now;
     const prev = last.current;
     if (prev && stamp <= prev.t) return;
     last.current = { lat: latitude, lng: longitude, t: stamp, accuracy: acc, heading, bearing };
+    gpsInterrupted.current = false;
     if (!runningRef.current || !prev) return;
     const dt = (stamp - prev.t) / 1000;
-    if (dt <= 0 || dt > 30) return;
+    if (dt <= 0) return;
+    if (wasInterrupted) {
+      const missedDistance = estimateMissedDistance(
+        { latitude: prev.lat, longitude: prev.lng, accuracy: prev.accuracy, heading: prev.heading, bearing: prev.bearing },
+        { latitude, longitude, accuracy: acc, heading, bearing },
+        dt
+      );
+      if (missedDistance != null) {
+        distRef.current += missedDistance;
+        paint();
+        saveTrip();
+        setNote(`Estimated ${missedDistance.toFixed(0)} m added after GPS signal returned.`);
+      }
+      return;
+    }
+    if (dt > 30) return;
     const d = distanceM(prev.lat, prev.lng, latitude, longitude);
     const hasSpeed = speed != null && speed >= 0;
     const mps = hasSpeed ? (speed as number) : d / dt;
@@ -247,6 +267,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     waitRef.current = 0;
     speedRef.current = 0;
     last.current = null;
+    gpsInterrupted.current = false;
     tripId.current = null;
     setLastTotal(null);
     setReceiptEmail("");
@@ -270,6 +291,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
     lastFixAt.current = 0;
     gpsReadyAt.current = 0;
     last.current = null;
+    gpsInterrupted.current = false;
     setRunning(true);
     paint();
     saveTrip();
@@ -288,6 +310,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
         bearing: f.bearing,
       }),
       (kind) => {
+        if (last.current) gpsInterrupted.current = true;
         lastFixAt.current = 0;
         speedRef.current = 0;
         accRef.current = null;
@@ -445,7 +468,7 @@ export default function SurfsUpMeter({ driverId }: { driverId?: string }) {
       {gpsWarning ? <Text style={styles.gpsWarning}>{gpsWarning}</Text> : null}
       {note ? <Text style={styles.saved}>{note}</Text> : null}
       <Text style={styles.status}>
-        FJ$0.14 per 100 m (FJ$1.40/km) while moving, FJ$0.18 per minute waiting under 4 km/h. For reliable background tracking, set Android location to Allow all the time, enable notifications, and set battery usage to Unrestricted; on iOS, allow Always location. Keep location on; if GPS is lost, the trip clock continues but GPS-based charges pause. Force-stopping or force-quitting can't be overridden; keep a browser page open.
+        FJ$0.14 per 100 m (FJ$1.40/km) while moving, FJ$0.18 per minute waiting under 4 km/h. For reliable background tracking, set Android location to Allow all the time, enable notifications, and set battery usage to Unrestricted; on iOS, allow Always location. If GPS is lost, charges pause; a reliable straight-line estimate may be added when it returns within 30 seconds. Force-stopping or force-quitting can't be overridden; keep a browser page open.
       </Text>
     </View>
   );
