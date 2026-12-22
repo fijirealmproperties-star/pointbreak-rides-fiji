@@ -1,5 +1,10 @@
 const EARTH_RADIUS_M = 6371e3;
 const MAX_INFERRED_HEADING_ACCURACY_M = 50;
+const MAX_GAP_ACCURACY_M = 50;
+const MIN_GAP_SECONDS = 6;
+const MAX_GAP_SECONDS = 30;
+const MAX_PLAUSIBLE_SPEED_MPS = 56;
+const MIN_DISTANCE_M = 4;
 
 export type MeterPosition = {
   latitude: number;
@@ -38,7 +43,7 @@ function inferredBearing(from: MeterPosition, to: MeterPosition): number | null 
   return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
 }
 
-export function projectForward(position: MeterPosition, bearing: number, distance = 1): { latitude: number; longitude: number } {
+export function projectForward(position: MeterPosition, bearing: number, distance = 1.5): { latitude: number; longitude: number } {
   const angularDistance = distance / EARTH_RADIUS_M;
   const bearingRadians = (bearing * Math.PI) / 180;
   const latitude = (position.latitude * Math.PI) / 180;
@@ -65,4 +70,17 @@ export function distanceWithForwardOffset(from: MeterPosition, to: MeterPosition
   const projectedFrom = projectForward(from, fromBearing);
   const projectedTo = projectForward(to, toBearing);
   return distanceM(projectedFrom.latitude, projectedFrom.longitude, projectedTo.latitude, projectedTo.longitude);
+}
+
+export function estimateMissedDistance(from: MeterPosition, to: MeterPosition, elapsedSeconds: number): number | null {
+  if (
+    !Number.isFinite(elapsedSeconds) || elapsedSeconds <= MIN_GAP_SECONDS || elapsedSeconds > MAX_GAP_SECONDS ||
+    from.accuracy == null || from.accuracy <= 0 || from.accuracy > MAX_GAP_ACCURACY_M ||
+    to.accuracy == null || to.accuracy <= 0 || to.accuracy > MAX_GAP_ACCURACY_M
+  ) return null;
+
+  const distance = distanceWithForwardOffset(from, to);
+  const noiseFloor = Math.max(MIN_DISTANCE_M, Math.max(from.accuracy, to.accuracy) * 0.8);
+  if (distance <= noiseFloor || distance / elapsedSeconds > MAX_PLAUSIBLE_SPEED_MPS) return null;
+  return distance;
 }
