@@ -390,7 +390,7 @@ export default function DriverHome({ appearance, onOpenRide }: Props) {
         {driverPosition ? (
           <>
             <MapView
-              key={appearance}
+              appearance={appearance}
               style={{ flex: 1 }}
               center={driverPosition}
               zoom={0.015}

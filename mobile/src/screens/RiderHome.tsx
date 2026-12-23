@@ -11,7 +11,7 @@ import {
   PanResponder,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtKm, fmtDuration } from "../theme";
+import { type AppearanceMode, colors, typography, fmtFare, fmtKm, fmtDuration } from "../theme";
 import { api, getToken, FareEstimate, Place, Ride, parsePath } from "../api";
 import { haversine, requestCurrentLocation } from "../geo";
 import { estimateLocally, estimateCacheKey, getCachedEstimate, setCachedEstimate } from "../fare";
@@ -23,6 +23,7 @@ import ScheduleFields, { parseSchedule, toLocalDateStr, toLocalTimeStr } from ".
 import { loadPlaces, PLACES } from "../places";
 
 type Props = {
+  appearance: AppearanceMode;
   onOpenRide: (rideId: string) => void;
 };
 
@@ -49,7 +50,7 @@ const SAVED_PLACES = [
   { id: "denarau", icon: "⛵", name: "Denarau Marina", sub: "Nadi, Viti Levu" },
 ];
 
-export default function RiderHome({ onOpenRide }: Props) {
+export default function RiderHome({ appearance, onOpenRide }: Props) {
   const insets = useSafeAreaInsets();
   const [places, setPlaces] = useState<Place[]>([]);
   const [pickup, setPickup] = useState<Place | null>(null);
@@ -480,6 +481,7 @@ export default function RiderHome({ onOpenRide }: Props) {
   return (
     <View style={styles.screen}>
       <MapView
+        appearance={appearance}
         center={mapCenter}
         zoom={pinMode ? PIN_ZOOM_DEG : zoom}
         markers={markers}

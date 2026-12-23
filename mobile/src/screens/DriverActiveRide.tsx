@@ -11,7 +11,7 @@ import {
   PanResponder,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate } from "../theme";
+import { type AppearanceMode, colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate } from "../theme";
 import { api, getToken, Ride, parsePath } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { isDriverApp } from "../appMode";
@@ -21,6 +21,7 @@ import TaxiMeter from "../components/TaxiMeter";
 import useRideMeterNotification from "../rideMeterNotification";
 
 type Props = {
+  appearance: AppearanceMode;
   rideId: string;
   onDone: () => void;
 };
@@ -51,7 +52,7 @@ function distanceToRouteM(path: MapPoint[], lat: number, lng: number): number {
   return best;
 }
 
-export default function DriverActiveRide({ rideId, onDone }: Props) {
+export default function DriverActiveRide({ appearance, rideId, onDone }: Props) {
   const insets = useSafeAreaInsets();
   const [ride, setRide] = useState<Ride | null>(null);
   const [loading, setLoading] = useState(true);
@@ -494,6 +495,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
       ]}
     >
       <MapView
+        appearance={appearance}
         style={status === "in_progress" || status === "completed" ? StyleSheet.absoluteFill : { flex: 1 }}
         center={mapCenter}
         zoom={mapZoom}
