@@ -26,7 +26,7 @@ import {
   dropSessionOnlyLogin,
 } from "./src/api";
 import { connectSocket, disconnectSocket, getSocket } from "./src/socket";
-import { Screen } from "./src/navigation";
+import { Screen, shouldKeepDriverHomeMounted } from "./src/navigation";
 import LoginScreen from "./src/screens/LoginScreen";
 import RiderHome from "./src/screens/RiderHome";
 import RiderActiveRide from "./src/screens/RiderActiveRide";
@@ -328,6 +328,7 @@ function Root({ Landing }: Props) {
   const showTab =
     user !== null &&
     activeTab !== null;
+  const keepDriverHomeMounted = shouldKeepDriverHomeMounted(screen, user?.role === "driver");
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.deep }]}>
@@ -357,7 +358,7 @@ function Root({ Landing }: Props) {
       ) : screen.name === "rider-trips" ? (
         <RiderTrips onOpenRide={(rideId) => setScreen({ name: "rider-active-ride", rideId })} />
       ) : screen.name === "driver-home" ? (
-        <DriverHome onOpenRide={(rideId) => setScreen({ name: "driver-active-ride", rideId })} />
+        null
       ) : screen.name === "driver-active-ride" ? (
         <DriverActiveRide
           rideId={screen.rideId}
@@ -374,6 +375,14 @@ function Root({ Landing }: Props) {
           onAppearanceChange={changeAppearance}
           onLogout={logout}
         />
+      ) : null}
+      {keepDriverHomeMounted ? (
+        <View style={screen.name === "driver-home" ? { flex: 1 } : { display: "none" }}>
+          <DriverHome
+            appearance={appearance}
+            onOpenRide={(rideId) => setScreen({ name: "driver-active-ride", rideId })}
+          />
+        </View>
       ) : null}
       {user?.role === "driver" && screen.name !== "login" ? (
         <View style={screen.name === "driver-meter" ? { flex: 1 } : { display: "none" }}>
