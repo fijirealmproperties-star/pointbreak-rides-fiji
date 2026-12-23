@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, StyleSheet, ViewStyle } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
-import { colors } from "../theme";
-import { loadAppearance } from "../appearance";
+import { colors, type AppearanceMode } from "../theme";
 import {
   MapMarker,
   MapPoint,
@@ -28,6 +27,7 @@ export type { MapMarker, MapPoint, MapVehicle };
 export { project, toLeafletZoom } from "./mapShared";
 
 type Props = {
+  appearance: AppearanceMode;
   center: { lat: number; lng: number };
   zoom?: number;
   markers?: MapMarker[];
@@ -269,6 +269,7 @@ if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
 </html>`;
 
 export default function MapView({
+  appearance,
   center,
   zoom = 0.04,
   markers = [],
@@ -281,22 +282,15 @@ export default function MapView({
 }: Props) {
   const webRef = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
-  const [darkMode, setDarkMode] = useState(true);
   const clickRef = useRef(onMapClick);
   clickRef.current = onMapClick;
 
   useEffect(() => {
-    loadAppearance().then((mode) => setDarkMode(mode === "dark")).catch((error) => {
-      console.warn("Could not load the saved map appearance.", error);
-    });
-  }, []);
-
-  useEffect(() => {
     if (!ready || !webRef.current) return;
     webRef.current.injectJavaScript(
-      "window.__pb_setAppearance(" + JSON.stringify(darkMode ? "dark" : "light") + "); true;"
+      "window.__pb_setAppearance(" + JSON.stringify(appearance) + "); true;"
     );
-  }, [darkMode, ready]);
+  }, [appearance, ready]);
 
   const payload = useMemo(
     () => mapStateFromProps({ center, zoom, markers, route, vehicle, vehicleAngle, pinMode: !!onMapClick, recenterToken }),

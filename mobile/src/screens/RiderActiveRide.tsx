@@ -11,7 +11,7 @@ import {
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate, statusColor } from "../theme";
+import { type AppearanceMode, colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate, statusColor } from "../theme";
 import { api, getToken, Ride, parsePath } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { startArrivalAlert, stopArrivalAlert } from "../push";
@@ -26,6 +26,7 @@ const USE_NATIVE_ANIMATION_DRIVER = Platform.OS !== "web";
 const METER_SHEET_PEEK_HEIGHT = 64;
 
 type Props = {
+  appearance: AppearanceMode;
   rideId: string;
   onClose: () => void;
 };
@@ -121,7 +122,7 @@ function SeatbeltAnimation() {
   );
 }
 
-export default function RiderActiveRide({ rideId, onClose }: Props) {
+export default function RiderActiveRide({ appearance, rideId, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const [ride, setRide] = useState<Ride | null>(null);
   const [loading, setLoading] = useState(true);
@@ -448,6 +449,7 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
       {status === "completed" ? null : (
         <>
           <MapView
+            appearance={appearance}
             style={status === "in_progress" ? StyleSheet.absoluteFill : { flex: 1 }}
             center={mapCenter}
             zoom={0.04}

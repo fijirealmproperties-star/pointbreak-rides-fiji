@@ -4,8 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@maplibre/maplibre-gl-leaflet";
-import { colors } from "../theme";
-import { loadAppearance } from "../appearance";
+import { colors, type AppearanceMode } from "../theme";
 import {
   MapMarker,
   MapPoint,
@@ -28,6 +27,7 @@ export type { MapMarker, MapPoint, MapVehicle };
 export { project, toLeafletZoom } from "./mapShared";
 
 type Props = {
+  appearance: AppearanceMode;
   center: { lat: number; lng: number };
   zoom?: number;
   markers?: MapMarker[];
@@ -307,6 +307,7 @@ function applyState(rt: MapRuntime, s: MapState) {
 }
 
 export default function MapView({
+  appearance,
   center,
   zoom = 0.04,
   markers = [],
@@ -320,17 +321,13 @@ export default function MapView({
   locateBottom = 12,
 }: Props) {
   const [domId] = useState(() => `pb-map-${++mapSeq}`);
-  const [darkMode, setDarkMode] = useState(true);
+  const darkMode = appearance === "dark";
+  const darkModeRef = useRef(darkMode);
+  darkModeRef.current = darkMode;
   const bundleRef = useRef<MapRuntime | null>(null);
   const clickRef = useRef(onMapClick);
   clickRef.current = onMapClick;
   const [_, force] = useState(0);
-
-  useEffect(() => {
-    loadAppearance().then((mode) => setDarkMode(mode === "dark")).catch((error) => {
-      console.warn("Could not load the saved map appearance.", error);
-    });
-  }, []);
 
   useEffect(() => {
     let raf = 0;
@@ -354,7 +351,7 @@ export default function MapView({
       const el = document.getElementById(domId) as HTMLDivElement | null;
       if (!el || el.clientWidth === 0 || el.clientHeight === 0) return false;
       try {
-        bundleRef.current = initLeaflet(el, clickRef, darkMode);
+        bundleRef.current = initLeaflet(el, clickRef, darkModeRef.current);
         observedElement = el;
         if (typeof ResizeObserver !== "undefined") {
           resizeObserver = new ResizeObserver(invalidateSize);
@@ -390,7 +387,11 @@ export default function MapView({
         bundleRef.current = null;
       }
     };
-  }, [domId, darkMode]);
+  }, [domId]);
+
+  useEffect(() => {
+    if (bundleRef.current) updateBasemap(bundleRef.current, darkMode);
+  }, [darkMode]);
 
   const payload = useMemo(
     () => mapStateFromProps({ center, zoom, markers, route, vehicle, vehicleAngle, pinMode: !!onMapClick, recenterToken }),

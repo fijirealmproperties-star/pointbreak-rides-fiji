@@ -349,9 +349,13 @@ function Root({ Landing }: Props) {
           />
         )
       ) : screen.name === "rider-home" ? (
-        <RiderHome onOpenRide={(rideId) => setScreen({ name: "rider-active-ride", rideId })} />
+        <RiderHome
+          appearance={appearance}
+          onOpenRide={(rideId) => setScreen({ name: "rider-active-ride", rideId })}
+        />
       ) : screen.name === "rider-active-ride" ? (
         <RiderActiveRide
+          appearance={appearance}
           rideId={screen.rideId}
           onClose={() => (isRider ? setScreen({ name: "rider-home" }) : setScreen({ name: "driver-home" }))}
         />
@@ -361,6 +365,7 @@ function Root({ Landing }: Props) {
         null
       ) : screen.name === "driver-active-ride" ? (
         <DriverActiveRide
+          appearance={appearance}
           rideId={screen.rideId}
           onDone={() => (isRider ? setScreen({ name: "rider-home" }) : setScreen({ name: "driver-home" }))}
         />
