@@ -68,6 +68,15 @@ origin in its `CORS_ORIGINS` setting and support the app's Socket.IO connection.
 Never use a localhost address, LAN address, or temporary tunnel in a public
 build.
 
+## Build a manual upload package
+
+To build the PWA on GitHub Actions, run **build static PWA** from the
+repository's Actions tab. Download the `vitify-rides-pwa` artifact from that
+run; its ZIP contains the contents of `mobile/dist/` at the archive root and
+uses the production Railway API URL. Upload and extract those files into
+`htdocs`, replacing the previous static build. The artifact is retained for 14
+days.
+
 ## Upload
 
 1. Create an InfinityFree account and a website in its control panel. Choose a
