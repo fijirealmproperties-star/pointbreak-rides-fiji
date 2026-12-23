@@ -13,10 +13,7 @@ import {
   MAP_STYLE_URL,
   DARK_MAP_STYLE_URL,
   USE_VECTOR_BASEMAP,
-  TILE_URL_TEMPLATE,
-  DARK_TILE_URL_TEMPLATE,
-  TILE_ATTRIBUTION,
-  DARK_TILE_ATTRIBUTION,
+  rasterBasemapOptions,
   highlightDarkRoads,
   ROUTE_COLOR,
   ROUTE_CASING,
@@ -81,11 +78,16 @@ function initLeaflet(
     scrollWheelZoom: true,
   });
   const createBasemap = (isDark: boolean) => {
-    const rasterBasemap = () =>
-      L.tileLayer(isDark ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE, {
+    const rasterBasemap = () => {
+      const options = rasterBasemapOptions(isDark);
+      const layer = L.tileLayer(options.urlTemplate, {
         maxZoom: 19,
-        attribution: isDark ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
+        attribution: options.attribution,
       }).addTo(map);
+      const container = layer.getContainer();
+      if (container) container.style.filter = options.filter;
+      return layer;
+    };
 
     if (USE_VECTOR_BASEMAP) {
       try {
@@ -154,22 +156,24 @@ function updateBasemap(rt: MapRuntime, darkMode: boolean) {
       rt.basemap = layer;
       if (darkMode) highlightDarkRoads(layer.getMaplibreMap());
     } catch {
-      rt.basemap = L.tileLayer(
-        darkMode ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE,
-        {
-          maxZoom: 19,
-          attribution: darkMode ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
-        }
-      ).addTo(rt.map);
+      const options = rasterBasemapOptions(darkMode);
+      const layer = L.tileLayer(options.urlTemplate, {
+        maxZoom: 19,
+        attribution: options.attribution,
+      }).addTo(rt.map);
+      rt.basemap = layer;
+      const container = layer.getContainer();
+      if (container) container.style.filter = options.filter;
     }
   } else {
-    rt.basemap = L.tileLayer(
-      darkMode ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE,
-      {
-        maxZoom: 19,
-        attribution: darkMode ? DARK_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
-      }
-    ).addTo(rt.map);
+    const options = rasterBasemapOptions(darkMode);
+    const layer = L.tileLayer(options.urlTemplate, {
+      maxZoom: 19,
+      attribution: options.attribution,
+    }).addTo(rt.map);
+    rt.basemap = layer;
+    const container = layer.getContainer();
+    if (container) container.style.filter = options.filter;
   }
   rt.darkMode = darkMode;
 }

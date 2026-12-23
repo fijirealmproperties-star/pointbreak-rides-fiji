@@ -11,9 +11,8 @@ import {
   DARK_MAP_STYLE_URL,
   USE_VECTOR_BASEMAP,
   TILE_URL_TEMPLATE,
-  DARK_TILE_URL_TEMPLATE,
   TILE_ATTRIBUTION,
-  DARK_TILE_ATTRIBUTION,
+  DARK_RASTER_FILTER,
   DARK_ROAD_COLOR,
   DARK_ROAD_CASING,
   ROUTE_COLOR,
@@ -171,14 +170,16 @@ function setBasemap(isDark) {
       // No WebGL on this device — fall back to the matching raster style.
     }
   }
-  basemapLayer = L.tileLayer(isDark
-    ? ${JSON.stringify(DARK_TILE_URL_TEMPLATE)}
-    : ${JSON.stringify(TILE_URL_TEMPLATE)}, {
+  basemapLayer = L.tileLayer(${JSON.stringify(TILE_URL_TEMPLATE)}, {
     maxZoom: 19,
-    attribution: isDark
-      ? ${JSON.stringify(DARK_TILE_ATTRIBUTION)}
-      : ${JSON.stringify(TILE_ATTRIBUTION)},
+    attribution: ${JSON.stringify(TILE_ATTRIBUTION)},
   }).addTo(map);
+  var rasterContainer = basemapLayer.getContainer();
+  if (rasterContainer) {
+    rasterContainer.style.filter = isDark
+      ? ${JSON.stringify(DARK_RASTER_FILTER)}
+      : "";
+  }
 }
 
 function applyState(s) {
