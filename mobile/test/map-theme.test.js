@@ -23,7 +23,13 @@ try {
 } finally {
   Module._load = originalLoad;
 }
-const { DARK_ROAD_CASING, DARK_ROAD_COLOR, highlightDarkRoads } = loaded.exports;
+const {
+  DARK_ROAD_CASING,
+  DARK_ROAD_COLOR,
+  DARK_RASTER_FILTER,
+  rasterBasemapOptions,
+  highlightDarkRoads,
+} = loaded.exports;
 
 function createMap(isStyleLoaded) {
   const layers = [
@@ -71,4 +77,15 @@ test("waits for the vector style to load before highlighting roads", () => {
     ["highway_minor", "line-color", DARK_ROAD_COLOR],
     ["highway_major_casing", "line-color", DARK_ROAD_CASING],
   ]);
+});
+
+test("dark raster mode filters the configured tiles without changing their source or attribution", () => {
+  const light = rasterBasemapOptions(false);
+  const dark = rasterBasemapOptions(true);
+
+  assert.equal(dark.urlTemplate, light.urlTemplate);
+  assert.equal(dark.attribution, light.attribution);
+  assert.equal(dark.filter, DARK_RASTER_FILTER);
+  assert.equal(light.filter, "");
+  assert.doesNotMatch(dark.urlTemplate, /cartocdn\.com\/dark_all/);
 });

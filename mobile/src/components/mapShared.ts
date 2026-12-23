@@ -67,15 +67,18 @@ export function highlightDarkRoads(map: MapLibreMap) {
 
 export const TILE_URL_TEMPLATE =
   process.env.EXPO_PUBLIC_TILE_URL_TEMPLATE || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-export const DARK_TILE_URL_TEMPLATE =
-  process.env.EXPO_PUBLIC_DARK_TILE_URL_TEMPLATE ||
-  "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 export const TILE_ATTRIBUTION =
   process.env.EXPO_PUBLIC_TILE_ATTRIBUTION ||
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-export const DARK_TILE_ATTRIBUTION =
-  process.env.EXPO_PUBLIC_DARK_TILE_ATTRIBUTION ||
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+export const DARK_RASTER_FILTER = "invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9)";
+
+export function rasterBasemapOptions(isDark: boolean) {
+  return {
+    urlTemplate: TILE_URL_TEMPLATE,
+    attribution: TILE_ATTRIBUTION,
+    filter: isDark ? DARK_RASTER_FILTER : "",
+  };
+}
 export const ROUTE_COLOR = "#78B5A7";
 export const ROUTE_CASING = "#FFFFFF";
 export const ROUTE_SHADOW = "rgba(0,0,0,0.25)";
