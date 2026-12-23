@@ -10,7 +10,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtKm } from "../theme";
+import { type AppearanceMode, colors, typography, fmtFare, fmtKm } from "../theme";
 import { api, getToken, Ride } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { haversine, requestCurrentLocation, watchCurrentLocation } from "../geo";
@@ -19,6 +19,7 @@ import NoticeBell from "../components/NoticeBell";
 import { enablePush, primeAudio, startRideAlert, stopRideAlert } from "../push";
 
 type Props = {
+  appearance: AppearanceMode;
   onOpenRide: (rideId: string) => void;
 };
 
@@ -30,7 +31,7 @@ type DriverStats = {
   total_earnings: number;
 };
 
-export default function DriverHome({ onOpenRide }: Props) {
+export default function DriverHome({ appearance, onOpenRide }: Props) {
   const insets = useSafeAreaInsets();
   const [online, setOnline] = useState(false);
   const [vehicleIcon, setVehicleIcon] = useState("🚗");
@@ -389,6 +390,7 @@ export default function DriverHome({ onOpenRide }: Props) {
         {driverPosition ? (
           <>
             <MapView
+              key={appearance}
               style={{ flex: 1 }}
               center={driverPosition}
               zoom={0.015}

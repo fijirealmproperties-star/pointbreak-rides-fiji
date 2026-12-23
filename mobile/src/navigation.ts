@@ -8,3 +8,11 @@ export type Screen =
   | { name: "driver-trips" }
   | { name: "driver-meter" }
   | { name: "profile" };
+
+export function shouldKeepDriverHomeMounted(screen: Screen, isDriver: boolean): boolean {
+  return isDriver && (
+    screen.name === "driver-home" ||
+    screen.name === "driver-trips" ||
+    screen.name === "profile"
+  );
+}
