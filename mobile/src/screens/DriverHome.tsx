@@ -8,6 +8,7 @@ import {
   Modal,
   ScrollView,
   RefreshControl,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type AppearanceMode, colors, typography, fmtFare, fmtKm } from "../theme";
@@ -58,6 +59,12 @@ export default function DriverHome({ appearance, onOpenRide }: Props) {
   const wentOnlineRef = useRef(false);
 
   const status: OnlineState = busy ? "busy" : online ? "online" : "offline";
+
+  const openInstallOptions = () => {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.location.assign("/download");
+    }
+  };
 
   const locateMe = useCallback(async () => {
     setLocatingLocation(true);
@@ -434,6 +441,16 @@ export default function DriverHome({ appearance, onOpenRide }: Props) {
       </View>
 
       {error || locationError ? <Text style={styles.error}>{error || locationError}</Text> : null}
+      {Platform.OS === "web" && online ? (
+        <View style={styles.backgroundGpsNotice}>
+          <Text style={styles.backgroundGpsText}>
+            Browser GPS may pause when the app is minimized or your screen locks. For more reliable background tracking on Android, use the native app.
+          </Text>
+          <TouchableOpacity onPress={openInstallOptions} activeOpacity={0.75}>
+            <Text style={styles.backgroundGpsLink}>Install options</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       <ScrollView
         style={styles.controls}
@@ -616,6 +633,17 @@ const styles = StyleSheet.create({
   },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
   statusText: { fontSize: typography.tiny, fontWeight: "700" },
+  backgroundGpsNotice: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    padding: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.amber,
+    borderRadius: 12,
+  },
+  backgroundGpsText: { color: colors.textMuted, fontSize: typography.small, lineHeight: 19 },
+  backgroundGpsLink: { color: colors.ocean, fontSize: typography.small, fontWeight: "700", marginTop: 6 },
   mapWrap: { flex: 1 },
   locationPlaceholder: {
     flex: 1,

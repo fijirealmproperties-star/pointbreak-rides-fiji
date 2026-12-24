@@ -80,10 +80,7 @@ test("custom Android ride meter plugin uses Capacitor's registered JavaScript pr
   const proxy = { updateRideMeter() {}, clearRideMeter() {} };
   t.after(() => { globalThis.Capacitor = original; });
   globalThis.Capacitor = { isNativePlatform: () => true, getPlatform: () => "android", Plugins: {} };
-  const bridge = loadBridge((name) => {
-    assert.equal(name, "RideMeter");
-    return proxy;
-  });
+  const bridge = loadBridge((name) => name === "RideMeter" ? proxy : {});
   assert.equal(bridge.nativePlugin("RideMeter"), proxy);
   globalThis.Capacitor.getPlatform = () => "ios";
   assert.equal(bridge.nativePlugin("RideMeter"), null);
@@ -94,14 +91,18 @@ test("background GPS uses and releases the injected native watcher", async (t) =
   t.after(() => { globalThis.Capacitor = original; });
   let callback;
   let removed;
+  const plugin = {
+    addWatcher: async (_options, cb) => { callback = cb; return "watch-1"; },
+    removeWatcher: async ({ id }) => { removed = id; },
+  };
   globalThis.Capacitor = {
     isNativePlatform: () => true,
-    Plugins: { BackgroundGeolocation: {
-      addWatcher: async (_options, cb) => { callback = cb; return "watch-1"; },
-      removeWatcher: async ({ id }) => { removed = id; },
-    } },
+    isPluginAvailable: (name) => name === "BackgroundGeolocation",
+    Plugins: {},
   };
-  const gps = load("nativeGps", { "./nativeBridge": loadBridge() });
+  const gps = load("nativeGps", {
+    "./nativeBridge": loadBridge((name) => name === "BackgroundGeolocation" ? plugin : {}),
+  });
   assert.equal(gps.nativeGpsAvailable(), true);
   let fix;
   const stop = await gps.startNativeWatch(value => { fix = value; }, () => {});
@@ -112,6 +113,8 @@ test("background GPS uses and releases the injected native watcher", async (t) =
   stop();
   await Promise.resolve();
   assert.equal(removed, "watch-1");
+  globalThis.Capacitor.isPluginAvailable = () => false;
+  assert.equal(gps.nativeGpsAvailable(), false);
 });
 
 test("native registration reports Firebase and server errors", async (t) => {

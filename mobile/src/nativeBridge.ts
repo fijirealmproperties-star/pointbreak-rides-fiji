@@ -78,10 +78,12 @@ type NativePlugins = {
 };
 
 const RideMeterProxy = registerPlugin<RideMeterPlugin>("RideMeter");
+const BackgroundGeolocationProxy = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");
 
 type CapacitorBridge = {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
+  isPluginAvailable?: (name: string) => boolean;
   Plugins?: Partial<NativePlugins>;
 };
 
@@ -103,6 +105,9 @@ export function nativePlugin<K extends keyof NativePlugins>(name: K): NativePlug
   if (!cap?.isNativePlatform?.()) return null;
   if (name === "RideMeter") {
     return (cap.getPlatform?.() === "android" ? RideMeterProxy : null) as NativePlugins[K] | null;
+  }
+  if (name === "BackgroundGeolocation" && cap.isPluginAvailable?.(name)) {
+    return BackgroundGeolocationProxy as NativePlugins[K];
   }
   return cap.Plugins?.[name] ?? null;
 }
