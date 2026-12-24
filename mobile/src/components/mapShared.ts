@@ -65,6 +65,11 @@ export function highlightDarkRoads(map: MapLibreMap) {
   else map.once("style.load", apply);
 }
 
+export function setVectorMapAppearance(map: MapLibreMap, isDark: boolean) {
+  map.setStyle(isDark ? DARK_MAP_STYLE_URL : MAP_STYLE_URL, { diff: false });
+  if (isDark) map.once("style.load", () => highlightDarkRoads(map));
+}
+
 export const TILE_URL_TEMPLATE =
   process.env.EXPO_PUBLIC_TILE_URL_TEMPLATE || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export const TILE_ATTRIBUTION =

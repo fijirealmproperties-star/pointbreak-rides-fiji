@@ -80,6 +80,7 @@ var markerLayer = null;
 var routeLayer = null;
 var vehicleLayer = null;
 var basemapLayer = null;
+var maplibreMap = null;
 var darkMode = true;
 var programmatic = false;
 var userMoved = false;
@@ -136,40 +137,56 @@ function observeMapSize() {
   setTimeout(invalidateMapSize, 0);
 }
 
+function highlightDarkRoads(maplibreMap) {
+  var styleRoads = function () {
+    var style = maplibreMap.getStyle();
+    if (!style || !style.layers) return;
+    style.layers.forEach(function (layer) {
+      if (layer.type !== "line" || layer["source-layer"] !== "transportation" ||
+          !/^(highway|road)_/.test(layer.id)) return;
+      maplibreMap.setPaintProperty(
+        layer.id,
+        "line-color",
+        layer.id.endsWith("_casing") ? "${DARK_ROAD_CASING}" : "${DARK_ROAD_COLOR}"
+      );
+    });
+  };
+  if (maplibreMap.isStyleLoaded()) styleRoads();
+  else maplibreMap.once("style.load", styleRoads);
+}
+
 function setBasemap(isDark) {
   if (!map || darkMode === isDark && basemapLayer) return;
-  if (basemapLayer) map.removeLayer(basemapLayer);
+  var styleUrl = isDark
+    ? ${JSON.stringify(DARK_MAP_STYLE_URL)}
+    : ${JSON.stringify(MAP_STYLE_URL)};
+  if (${USE_VECTOR_BASEMAP ? "true" : "false"} && maplibreMap) {
+    try {
+      maplibreMap.setStyle(styleUrl, { diff: false });
+      if (isDark) highlightDarkRoads(maplibreMap);
+      darkMode = isDark;
+      return;
+    } catch (e) {
+      console.error("Could not switch vector map appearance; using raster tiles.", e);
+      maplibreMap = null;
+      if (basemapLayer) map.removeLayer(basemapLayer);
+    }
+  } else if (basemapLayer) {
+    map.removeLayer(basemapLayer);
+  }
   darkMode = isDark;
   if (${USE_VECTOR_BASEMAP ? "true" : "false"}) {
     try {
-      basemapLayer = L.maplibreGL({
-        style: isDark
-          ? ${JSON.stringify(DARK_MAP_STYLE_URL)}
-          : ${JSON.stringify(MAP_STYLE_URL)}
-      }).addTo(map);
-      if (isDark) {
-        var maplibreMap = basemapLayer.getMaplibreMap();
-        var styleRoads = function () {
-          var style = maplibreMap.getStyle();
-          if (!style || !style.layers) return;
-          style.layers.forEach(function (layer) {
-            if (layer.type !== "line" || layer["source-layer"] !== "transportation" ||
-                !/^(highway|road)_/.test(layer.id)) return;
-            maplibreMap.setPaintProperty(
-              layer.id,
-              "line-color",
-              layer.id.endsWith("_casing") ? "${DARK_ROAD_CASING}" : "${DARK_ROAD_COLOR}"
-            );
-          });
-        };
-        if (maplibreMap.isStyleLoaded()) styleRoads();
-        else maplibreMap.once("style.load", styleRoads);
-      }
+      basemapLayer = L.maplibreGL({ style: styleUrl }).addTo(map);
+      maplibreMap = basemapLayer.getMaplibreMap();
+      if (isDark) highlightDarkRoads(maplibreMap);
       return;
     } catch (e) {
       // No WebGL on this device — fall back to the matching raster style.
+      maplibreMap = null;
     }
   }
+  maplibreMap = null;
   basemapLayer = L.tileLayer(${JSON.stringify(TILE_URL_TEMPLATE)}, {
     maxZoom: 19,
     attribution: ${JSON.stringify(TILE_ATTRIBUTION)},
