@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, StyleSheet, ViewStyle, TouchableOpacity, Text } from "react-native";
 import L from "leaflet";
+import type { Map as MapLibreMap } from "maplibre-gl";
 import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@maplibre/maplibre-gl-leaflet";
@@ -14,6 +15,7 @@ import {
   USE_VECTOR_BASEMAP,
   rasterBasemapOptions,
   highlightDarkRoads,
+  setVectorMapAppearance,
   ROUTE_COLOR,
   ROUTE_CASING,
   ROUTE_SHADOW,
@@ -51,6 +53,7 @@ type MapRuntime = {
   map: L.Map;
   layers: LayerBundle;
   basemap: L.Layer;
+  vectorMap: MapLibreMap | null;
   darkMode: boolean;
   move(fn: () => void): void;
   lastCenter: { lat: number; lng: number } | null;
@@ -77,6 +80,7 @@ function initLeaflet(
     attributionControl: true,
     scrollWheelZoom: true,
   });
+  let vectorMap: MapLibreMap | null = null;
   const createBasemap = (isDark: boolean) => {
     const rasterBasemap = () => {
       const options = rasterBasemapOptions(isDark);
@@ -92,9 +96,11 @@ function initLeaflet(
     if (USE_VECTOR_BASEMAP) {
       try {
         const layer = L.maplibreGL({ style: isDark ? DARK_MAP_STYLE_URL : MAP_STYLE_URL }).addTo(map);
-        if (isDark) highlightDarkRoads(layer.getMaplibreMap());
+        vectorMap = layer.getMaplibreMap();
+        if (isDark) highlightDarkRoads(vectorMap);
         return layer;
       } catch {
+        vectorMap = null;
         // No WebGL (old browser, software rendering disabled) — use raster.
         return rasterBasemap();
       }
@@ -114,6 +120,7 @@ function initLeaflet(
     map,
     layers,
     basemap,
+    vectorMap,
     darkMode,
     lastCenter: null,
     lastToken: null,
@@ -148,33 +155,39 @@ function initLeaflet(
 
 function updateBasemap(rt: MapRuntime, darkMode: boolean) {
   if (rt.darkMode === darkMode) return;
-  rt.map.removeLayer(rt.basemap);
   const styleUrl = darkMode ? DARK_MAP_STYLE_URL : MAP_STYLE_URL;
+  if (USE_VECTOR_BASEMAP && rt.vectorMap) {
+    try {
+      setVectorMapAppearance(rt.vectorMap, darkMode);
+      rt.darkMode = darkMode;
+      return;
+    } catch (error) {
+      console.error("Could not switch vector map appearance; using raster tiles.", error);
+      rt.vectorMap = null;
+    }
+  }
+  rt.map.removeLayer(rt.basemap);
   if (USE_VECTOR_BASEMAP) {
     try {
       const layer = L.maplibreGL({ style: styleUrl }).addTo(rt.map);
       rt.basemap = layer;
-      if (darkMode) highlightDarkRoads(layer.getMaplibreMap());
+      rt.vectorMap = layer.getMaplibreMap();
+      if (darkMode) highlightDarkRoads(rt.vectorMap);
+      rt.darkMode = darkMode;
+      return;
     } catch {
-      const options = rasterBasemapOptions(darkMode);
-      const layer = L.tileLayer(options.urlTemplate, {
-        maxZoom: 19,
-        attribution: options.attribution,
-      }).addTo(rt.map);
-      rt.basemap = layer;
-      const container = layer.getContainer();
-      if (container) container.style.filter = options.filter;
+      rt.vectorMap = null;
     }
-  } else {
-    const options = rasterBasemapOptions(darkMode);
-    const layer = L.tileLayer(options.urlTemplate, {
-      maxZoom: 19,
-      attribution: options.attribution,
-    }).addTo(rt.map);
-    rt.basemap = layer;
-    const container = layer.getContainer();
-    if (container) container.style.filter = options.filter;
   }
+  const options = rasterBasemapOptions(darkMode);
+  const layer = L.tileLayer(options.urlTemplate, {
+    maxZoom: 19,
+    attribution: options.attribution,
+  }).addTo(rt.map);
+  rt.basemap = layer;
+  const container = layer.getContainer();
+  if (container) container.style.filter = options.filter;
+  rt.vectorMap = null;
   rt.darkMode = darkMode;
 }
 

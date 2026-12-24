@@ -27,8 +27,11 @@ const {
   DARK_ROAD_CASING,
   DARK_ROAD_COLOR,
   DARK_RASTER_FILTER,
+  MAP_STYLE_URL,
+  DARK_MAP_STYLE_URL,
   rasterBasemapOptions,
   highlightDarkRoads,
+  setVectorMapAppearance,
 } = loaded.exports;
 
 function createMap(isStyleLoaded) {
@@ -40,20 +43,27 @@ function createMap(isStyleLoaded) {
     { id: "place_label", type: "symbol", "source-layer": "place" },
   ];
   const paintChanges = [];
+  const styleChanges = [];
+  let styleLoaded = isStyleLoaded;
   let styleListener;
   return {
     layers,
     paintChanges,
     map: {
-      isStyleLoaded: () => isStyleLoaded,
+      isStyleLoaded: () => styleLoaded,
       getStyle: () => ({ layers }),
       once: (event, listener) => {
         assert.equal(event, "style.load");
         styleListener = listener;
       },
+      setStyle: (...args) => styleChanges.push(args),
       setPaintProperty: (...args) => paintChanges.push(args),
     },
-    loadStyle: () => styleListener(),
+    loadStyle: () => {
+      styleLoaded = true;
+      styleListener();
+    },
+    styleChanges,
   };
 }
 
@@ -72,6 +82,27 @@ test("waits for the vector style to load before highlighting roads", () => {
   highlightDarkRoads(fixture.map);
   assert.equal(fixture.paintChanges.length, 0);
 
+  fixture.loadStyle();
+  assert.deepEqual(fixture.paintChanges, [
+    ["highway_minor", "line-color", DARK_ROAD_COLOR],
+    ["highway_major_casing", "line-color", DARK_ROAD_CASING],
+  ]);
+});
+
+test("light mode fully replaces the dark vector style", () => {
+  const fixture = createMap(false);
+  setVectorMapAppearance(fixture.map, false);
+
+  assert.deepEqual(fixture.styleChanges, [[MAP_STYLE_URL, { diff: false }]]);
+  assert.equal(fixture.paintChanges.length, 0);
+});
+
+test("dark mode applies road highlights after the new vector style loads", () => {
+  const fixture = createMap(false);
+  setVectorMapAppearance(fixture.map, true);
+
+  assert.deepEqual(fixture.styleChanges, [[DARK_MAP_STYLE_URL, { diff: false }]]);
+  assert.equal(fixture.paintChanges.length, 0);
   fixture.loadStyle();
   assert.deepEqual(fixture.paintChanges, [
     ["highway_minor", "line-color", DARK_ROAD_COLOR],
